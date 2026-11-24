@@ -57,7 +57,7 @@ namespace Menu.Core.Services
             else
             {
                 var user = new ToDoUser(telegramUserName, telegramUserId);
-                _repository.Add(user, ct);
+                await _repository.Add(user, ct);
                 return user;
             }
         }

@@ -15,6 +15,17 @@ namespace Menu
         {
             try
             {
+
+                //получение токена из переменных среды
+                string token = Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN", EnvironmentVariableTarget.User);
+                if (string.IsNullOrEmpty(token))
+                {
+                    Console.WriteLine("Нету токена.");
+                    return;
+                }
+                //var botClient = new Telegram.Bot.TelegramBotClient(token);
+                //var botClient = new TelegramBotClient(token);
+
                 using var cts = new CancellationTokenSource();
 
                 var userRepositiry = new InMemoryUserRepository();
