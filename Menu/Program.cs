@@ -1,51 +1,104 @@
 ﻿using System.Xml.Linq;
 using static System.Net.Mime.MediaTypeNames;
 using static System.Console;
-using Otus.ToDoList.ConsoleBot;
-using Otus.ToDoList.ConsoleBot.Types;
+using Telegram.Bot;
+using Telegram.Bot.Types;
 using Menu.Infrastructure.DataAccess;
 using Menu.Core.Services;
 using Menu.TelegramBot;
+using Telegram.Bot.Polling;
+using Telegram.Bot.Types.Enums;
 
 namespace Menu
 {
     internal class Program
     {
-        static void Main(string[] args)
+        static async Task Main(string[] args)
         {
-            try
+            
+
+            //получение токена из переменных среды
+            var token = Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN", EnvironmentVariableTarget.User);
+            if (string.IsNullOrEmpty(token))
             {
-
-                //получение токена из переменных среды
-                string token = Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN", EnvironmentVariableTarget.User);
-                if (string.IsNullOrEmpty(token))
-                {
-                    Console.WriteLine("Нету токена.");
-                    return;
-                }
-                //var botClient = new Telegram.Bot.TelegramBotClient(token);
-                //var botClient = new TelegramBotClient(token);
-
-                using var cts = new CancellationTokenSource();
-
-                var userRepositiry = new InMemoryUserRepository();
-                var itemRepository = new InMemoryToDoRepository();
-
-                var userService = new UserService(userRepositiry);
-                var itemService = new ToDoService(itemRepository);
-                var reportService = new ToDoReportService(itemRepository, cts.Token);
-
-                
-                var handler = new UpdateHandler(userService, itemService, reportService, cts.Token);
-
-                var botClient = new ConsoleBotClient();
-
-                botClient.StartReceiving(handler, cts.Token);
+                Console.WriteLine("Нету токена.");
+                return;
             }
 
+            using var cts = new CancellationTokenSource();
+
+            //Список команд для нативного меню в телергамме
+            var commands = new[]
+            {
+                new BotCommand { Command = "start",    Description = "Авторизация" },
+                new BotCommand { Command = "help",     Description = "Список команд" },
+                new BotCommand { Command = "info",     Description = "О программе" },
+                new BotCommand { Command = "addtask",  Description = "Добавить задачу: /addtask Название" },
+                new BotCommand { Command = "showtasks", Description = "Активные задачи" },
+                new BotCommand { Command = "removetask", Description = "Удалить задачу по Id" },
+                new BotCommand { Command = "completetask", Description = "Завершить задачу по Id" },
+                new BotCommand { Command = "showalltasks", Description = "Все задачи" },
+                new BotCommand { Command = "report",   Description = "Статистика по задачам" },
+                new BotCommand { Command = "find",     Description = "Поиск задач по имени: /find Купить" },
+                new BotCommand { Command = "exit",     Description = "Выход" },
+            };
+
+            var userRepository = new InMemoryUserRepository();
+            var itemRepository = new InMemoryToDoRepository();
+
+            var userService = new UserService(userRepository);
+            var itemService = new ToDoService(itemRepository);
+            var reportService = new ToDoReportService(itemRepository);
+
+
+            var botClient = new TelegramBotClient(new TelegramBotClientOptions(token));
+            var receiverOptions = new ReceiverOptions
+            {
+                AllowedUpdates = new[] { UpdateType.Message },
+                DropPendingUpdates = true
+            };
+                
+            var handler = new UpdateHandler(userService, itemService, reportService);
+            //отображение списка меню в телеграмме
+            await botClient.SetMyCommands(commands, cancellationToken: cts.Token);
+
+            botClient.StartReceiving(handler, receiverOptions, cts.Token);
+
+            try
+            {
+                var me = await botClient.GetMe(cts.Token);
+                WriteLine($"Бот {me.FirstName} (@{me.Username}) запущен!");
+                WriteLine("Нажмите клавишу A для выхода");
+
+                while (!cts.IsCancellationRequested)
+                {
+                    var key = Console.ReadKey(intercept: true);
+
+                    if (key.Key == ConsoleKey.A)
+                    {
+                        WriteLine("\nЗавершение работы...");
+                        
+                        break;
+
+                    }
+
+                    var info = await botClient.GetMe(cts.Token);
+                    WriteLine($"Бот: {info.FirstName} (@{info.Username}), Id={info.Id}");
+                }
+
+                //await Task.Delay(Timeout.Infinite, cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                WriteLine("\nОтмена операций...");
+            }
             catch (Exception ex)
             {
                 WriteLine($"{ex.Message}; {ex?.InnerException?.Message}");
+            }
+            finally
+            {
+                cts.Cancel(); //Отменяем всё что работает
             }
         }
     }

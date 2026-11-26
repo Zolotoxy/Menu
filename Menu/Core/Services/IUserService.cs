@@ -11,10 +11,10 @@ namespace Menu.Core.Services
     internal interface IUserService
     {
         //регистрация пользователя
-        Task<ToDoUser> RegisterUser(long telegramUserId, string telegramUserName, CancellationToken ct);
+        Task<ToDoUser> RegisterUser(long telegramUserId, string? telegramUserName);
         //поиск пользователя по telegramUserId
-        Task<ToDoUser?> GetUser(long telegramUserId, CancellationToken ct);
+        Task<ToDoUser?> GetUser(long telegramUserId);
         //поиск пользователя по userId
-        Task<ToDoUser?> GetUser(Guid userId, CancellationToken ct);
+        Task<ToDoUser?> GetUser(Guid userId);
     }
 }

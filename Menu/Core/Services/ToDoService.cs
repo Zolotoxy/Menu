@@ -1,6 +1,6 @@
 ﻿using Menu.Core.DataAccess;
 using Menu.Core.Entities;
-using Otus.ToDoList.ConsoleBot.Types;
+using Telegram.Bot.Types;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -26,51 +26,49 @@ namespace Menu.Core.Services
    
         }
         //Проверка на дубликаты задач
-        public async Task<bool> IsDublicate(Guid userId, string name, CancellationToken ct)
+        public async Task<bool> IsDublicate(Guid userId, string name)
         {
-            return await _itemRepository.ExistsByName(userId, name, ct);
+            return await _itemRepository.ExistsByName(userId, name);
         }
         //Добавить задачу
-        public async Task<ToDoItem> Add(ToDoUser user, string name, CancellationToken ct)
+        public async Task<ToDoItem> Add(ToDoUser user, string name)
         {
-            if (await IsDublicate(user.UserId, name, ct))
+            if (await IsDublicate(user.UserId, name))
             {
                 throw new ArgumentException($"Задача \"{name}\" у пользователя с Id \"{user.UserId}\" существует.");
             }
             else
             {
                 var item = new ToDoItem(user, name);
-                await _itemRepository.Add(item, ct);
+                await _itemRepository.Add(item);
                 return item;
             }
         }
         //удалить задачу по id
-        public async Task Delete(Guid id, CancellationToken ct)
+        public async Task Delete(Guid id)
         {
-            await _itemRepository.Delete(id, ct);
+            await _itemRepository.Delete(id);
         }
         //Возвращает ToDoItem для UserId со статусом Active
-        public async Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId, CancellationToken ct)
+        public async Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId)
         {
-            return await _itemRepository.GetActiveByUserId(userId, ct);            
+            return await _itemRepository.GetActiveByUserId(userId);            
         }
         //Возвращает ToDoItem для UserId с любым статусом
-        public async Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId, CancellationToken ct)
+        public async Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId)
         {
-            return await _itemRepository.GetAllByUserId(userId, ct);
+            return await _itemRepository.GetAllByUserId(userId);
         }
         //Отметить задачу "Выполнено"
-        public async Task MarkCompleted(Guid id, CancellationToken ct)
+        public async Task MarkCompleted(Guid id)
         {
-            var task = Get(id, ct);
-            await _itemRepository.Update(await task, ct);
+            var task = Get(id);
+            await _itemRepository.Update(await task);
         }
         //проверка максим кол-во задач
-        public async Task IsMaxCountTasks(ToDoUser user, CancellationToken ct)
+        public async Task IsMaxCountTasks(ToDoUser user)
         {
-            ct.ThrowIfCancellationRequested();
-
-            var tasks = await _itemRepository.GetAllByUserId(user.UserId, ct);
+            var tasks = await _itemRepository.GetAllByUserId(user.UserId);
             if (tasks.Count >= MAX_TASKS)
             {
                 throw new ArgumentException($"Превышено максимальное количество задач равное: {MAX_TASKS}");
@@ -78,7 +76,7 @@ namespace Menu.Core.Services
             //return Task.CompletedTask;
         }
         //проверка на максим длинну символов задачи
-        public async Task IsMaxLenghtTask(string? task, CancellationToken ct)
+        public async Task IsMaxLenghtTask(string? task)
         {
             if (task?.Length >= MAX_LENGHT_TASK)
             {
@@ -86,9 +84,9 @@ namespace Menu.Core.Services
             }
         }
         //Возвращает задачу по id
-        public async Task<ToDoItem?> Get(Guid id, CancellationToken ct)
+        public async Task<ToDoItem?> Get(Guid id)
         {
-            var item = await _itemRepository.Get(id, ct);
+            var item = await _itemRepository.Get(id);
             if (item is not null)
             {
                 return item;
@@ -99,7 +97,7 @@ namespace Menu.Core.Services
             }
         }
 
-        public async Task<IReadOnlyList<ToDoItem>> Find(ToDoUser user, string namePrefix, CancellationToken ct)
+        public async Task<IReadOnlyList<ToDoItem>> Find(ToDoUser user, string namePrefix)
         {
             if (user is null)
             {
@@ -107,7 +105,7 @@ namespace Menu.Core.Services
             }
 
             return await _itemRepository.Find(user.UserId,
-                                        item => item.Name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase), ct);
+                                        item => item.Name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase));
         }
     }
 }

@@ -20,9 +20,9 @@ namespace Menu.Core.Services
         }
 
         //поиск пользователя по telegramUserId
-        public async Task<ToDoUser?> GetUser(long telegramUserId, CancellationToken ct)
+        public async Task<ToDoUser?> GetUser(long telegramUserId)
         {
-            var user = await _repository.GetUserByTelegramUserId(telegramUserId, ct);
+            var user = await _repository.GetUserByTelegramUserId(telegramUserId);
             if (user is not null)
             {
                 return user;
@@ -33,9 +33,9 @@ namespace Menu.Core.Services
             }
         }
         //поиск пользователя по userId
-        public async Task<ToDoUser?> GetUser(Guid userId, CancellationToken ct)
+        public async Task<ToDoUser?> GetUser(Guid userId)
         {
-            var user = await _repository.GetUser(userId, ct);
+            var user = await _repository.GetUser(userId);
             if (user is not null)
             {
                 return user;
@@ -47,9 +47,9 @@ namespace Menu.Core.Services
         }
 
         //Добавления пользователя в список и проверка на существующего
-        public async Task<ToDoUser> RegisterUser(long telegramUserId, string telegramUserName, CancellationToken ct)
+        public async Task<ToDoUser> RegisterUser(long telegramUserId, string telegramUserName)
         {
-            var existing = await _repository.GetUserByTelegramUserId(telegramUserId, ct);
+            var existing = await _repository.GetUserByTelegramUserId(telegramUserId);
             if (existing is not null)
             {
                 return existing;
@@ -57,7 +57,7 @@ namespace Menu.Core.Services
             else
             {
                 var user = new ToDoUser(telegramUserName, telegramUserId);
-                await _repository.Add(user, ct);
+                await _repository.Add(user);
                 return user;
             }
         }

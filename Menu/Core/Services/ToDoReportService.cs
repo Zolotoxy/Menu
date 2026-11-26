@@ -8,22 +8,19 @@ namespace Menu.Core.Services
     internal class ToDoReportService : IToDoReportService
     {
         private IToDoRepository _toDoRepository;
-        //токен
-        private CancellationToken _ct;
 
-        public ToDoReportService(IToDoRepository toDoRepository, CancellationToken ct)
+        public ToDoReportService(IToDoRepository toDoRepository)
         {
             _toDoRepository = toDoRepository;
-            _ct = ct;
         }
         //Статистика по задачам пользователя
-        public async Task<(int total, int completed, int active, DateTime generatedAt)> GetUserStats(Guid userId, CancellationToken ct)
+        public async Task<(int total, int completed, int active, DateTime generatedAt)> GetUserStats(Guid userId)
         {
             int total = 0, active =0, completed = 0;
             DateTime generatedAt;
 
             //Получение всех задач пользователя
-            var tasksUser = await _toDoRepository.GetAllByUserId(userId, _ct);
+            var tasksUser = await _toDoRepository.GetAllByUserId(userId);
             foreach (var t in tasksUser)
             {
                 if (t.State == Entities.ToDoItemState.Completed)

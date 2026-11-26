@@ -1,11 +1,13 @@
-﻿using System;
+﻿using Menu.Core.Entities;
+using Menu.Core.Services;
+using System;
 using System.Collections.Generic;
 using System.Text;
+using Telegram.Bot;
+using Telegram.Bot.Polling;
+using Telegram.Bot.Types;
+using Telegram.Bot.Types.ReplyMarkups;
 using static System.Console;
-using Otus.ToDoList.ConsoleBot;
-using Otus.ToDoList.ConsoleBot.Types;
-using Menu.Core.Entities;
-using Menu.Core.Services;
 
 
 namespace Menu.TelegramBot
@@ -25,49 +27,56 @@ namespace Menu.TelegramBot
         private IToDoService _itemService;
         //Статистика пользователя по задачам
         private IToDoReportService _reportService;
-        //токен
-        private CancellationToken _ct;
         //текущий пользователь
-        private ToDoUser _currentUser;
+        private ToDoUser? _currentUser;
         //_cmd[0] -команда, _cmd[1] -аргумент
         private string[]? _cmd;
 
         //Конструктор
-        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService, CancellationToken ct)
+        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService)
         {
             _userService = userService;
             _itemService = itemService;
             _reportService = reportService;
-            _ct = ct;
         }
         public async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
-            await botClient.SendMessage(update.Message.Chat, $"Получил '{update.Message.Text}'", ct);
+            await botClient.SendMessage(update.Message?.Chat, $"Получил '{update.Message?.Text}'");
 
             try
             {
+                //await botClient.SendMessage(update.Message?.Chat.Id,
+                //        text: "Удаляем клавиатуру:",
+                //        replyMarkup: new ReplyKeyboardRemove()
+                //        );
+
                 if (_start)
                 {
                     
-                    await botClient.SendMessage(update.Message.Chat, "Здравтсвуйте! " + NOT_NAME, _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Здравтсвуйте! " + NOT_NAME);
                     _start = false;
                 }
-                //Обработка комманд
-                _currentUser = await ExecuteCommand(botClient, update);
+                
+                
+
+                await ExecuteCommand(botClient, update, ct);
+
             }
             
             catch (ArgumentException ex)
             {
-                await botClient.SendMessage(update.Message.Chat, ex.Message, _ct);
+                await botClient.SendMessage(update.Message?.Chat, ex.Message);
             }
-        }        
+
+        }
+
         /// <summary>
         /// Обработка комманд
         /// </summary>
-        public async Task<ToDoUser> ExecuteCommand(ITelegramBotClient botClient, Update update)
+        public async Task ExecuteCommand(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
-
-            var input = update.Message.Text;
+            
+            var input = update.Message?.Text;
             
             //проверяем
             ValidateString(input);
@@ -130,16 +139,43 @@ namespace Menu.TelegramBot
                 //выход пользователя из программы
                 case "/exit":
 
-                    ExecuteExitCommand();
+                    await ExecuteExitCommand(botClient, update);
                     break;
                 //если ввёл неправильно команду
                 default:
 
-                    await botClient.SendMessage(update.Message.Chat, "Извините, но такой команды \"" + input + "\" не существует!", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Извините, но такой команды \"" + input + "\" не существует!");
                     break;
             }
-            await botClient.SendMessage(update.Message.Chat, "Для дальнейшей работы введите команду.", _ct);
-            return _currentUser;
+            //отображение комманд 
+            if (_currentUser is null)
+            {
+                ReplyKeyboardMarkup keyboard = new ReplyKeyboardMarkup(
+            new[]
+            {
+                    new KeyboardButton[] {"/start"},
+            })
+                { };
+                await botClient.SendMessage(update.Message?.Chat.Id,
+                text: "Выберете команду:",
+                replyMarkup: keyboard
+                );
+            }
+            else
+            {
+                ReplyKeyboardMarkup keyboard = new ReplyKeyboardMarkup(
+            new[]
+            {
+                    new KeyboardButton[] {"/showalltasks", "/showtasks", "/report"},
+            })
+                { };
+                await botClient.SendMessage(update.Message?.Chat.Id,
+                text: "Выберете команду:",
+                replyMarkup: keyboard
+                );
+            }
+            await botClient.SendMessage(update.Message?.Chat, "Для дальнейшей работы введите команду.");
+            
         }
 
         /// <summary>
@@ -157,15 +193,13 @@ namespace Menu.TelegramBot
         /// </summary>
         public async Task ExecuteStartCommand(ITelegramBotClient botClient, Update update)
         {
-            //var user = _userService.GetUser(update.Message.From.Id);
-            if (_currentUser is not null)
-            {
-                await botClient.SendMessage(update.Message.Chat, $"\nДобро пожаловать {_currentUser.TelegramUserName} !\nУважаемый  {_currentUser.TelegramUserName} ," + IS_NAME, _ct);
+            //var user = _userService.GetUser(update.Message?.From.Id);
+            if (_currentUser is null)
+            { 
+                _currentUser = await _userService.RegisterUser(update.Message.From.Id, update.Message.From.Username);
             }
-            else
-            {
-                _currentUser = await _userService.RegisterUser(update.Message.From.Id, update.Message.From.Username, _ct);
-            }
+            await botClient.SendMessage(update.Message?.Chat, $"\nДобро пожаловать {_currentUser.TelegramUserName} !\nУважаемый  {_currentUser.TelegramUserName} ," + IS_NAME);
+
         }
         /// <summary>
         /// Выполнение команды Help
@@ -174,7 +208,7 @@ namespace Menu.TelegramBot
         {
             var name = _currentUser?.TelegramUserName?? "Пользователь,";
             
-            await botClient.SendMessage(update.Message.Chat, name + " Вот список команд:\n" +
+            await botClient.SendMessage(update.Message?.Chat, name + " Вот список команд:\n" +
                               "/start: Авторизация, ввод имени пользователя.\n" +
                               "/help: Отображает краткую справочную информацию о том, как пользоваться программой.\n" +
                               "/info: Предоставляет информацию о версии программы и дате её создания.\n" +                              
@@ -185,7 +219,7 @@ namespace Menu.TelegramBot
                               "/showalltasks: Команда доступна после авторизации. Показывает задачи с любым статусом.\n" +
                               "/report: Команда доступна после авторизации. Показывает статистику по задачам.\n" +
                               "/find \"Имя\": Команда доступна после авторизации. Показывает все задачи по предикату или имени.\n" +
-                              "/exit: Выход из программы.\n", _ct);
+                              "/exit: Выход из программы.\n");
         }
         /// <summary>
         /// Выполнение команды Info
@@ -193,7 +227,7 @@ namespace Menu.TelegramBot
         public async Task ExecuteInfoCommand(ITelegramBotClient botClient, Update update)
         {
             var name = _currentUser?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message.Chat, name + " Версия ПО: 1.4.1; Дата создания: 10.10.2026г.\n", _ct);
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.4.2; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
@@ -210,24 +244,24 @@ namespace Menu.TelegramBot
                     ValidateString(task);
 
                     //Проверка на установленное количество задач
-                    await _itemService.IsMaxCountTasks(_currentUser, _ct);
+                    await _itemService.IsMaxCountTasks(_currentUser);
 
                     //Проверка на установленную длинну задачи 
-                    await _itemService.IsMaxLenghtTask(task, _ct);
+                    await _itemService.IsMaxLenghtTask(task);
 
                     //Добавляем задачу в список
-                    var t = await _itemService.Add(_currentUser, task, _ct);
+                    var t = await _itemService.Add(_currentUser, task);
 
-                    await botClient.SendMessage(update.Message.Chat, "\nЗадача \"" + t.Name + "\" добавлена.\n", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "\nЗадача \"" + t.Name + "\" добавлена.\n");
                 }
                 else
                 {
-                    await botClient.SendMessage(update.Message.Chat, "Вы не ввели название задачи. Повторите снова.", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Вы не ввели название задачи. Повторите снова.");
                 }
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
         }
         /// <summary>
@@ -240,34 +274,34 @@ namespace Menu.TelegramBot
             {
                 if (_cmd.Length >= 2)
                 {
-                    var tasks = await _itemService.GetAllByUserId(_currentUser.UserId, _ct);
+                    var tasks = await _itemService.GetAllByUserId(_currentUser.UserId);
                     //Проверка на наличие задач
                     if (tasks.Any())
                     {
                         if (!Guid.TryParse(_cmd?[1], out Guid id))
                         {
-                            await botClient.SendMessage(update.Message.Chat, $"Некорректный Id {_cmd?[1]}.", _ct);
+                            await botClient.SendMessage(update.Message?.Chat, $"Некорректный Id {_cmd?[1]}.");
                         }
                         else
                         {
                             //Удаление задачи с нужным id
-                            await _itemService.Delete(id, _ct);
-                            await botClient.SendMessage(update.Message.Chat, $"Задача удалена.", _ct);
+                            await _itemService.Delete(id);
+                            await botClient.SendMessage(update.Message?.Chat, $"Задача удалена.");
                         }
                     }
                     else
                     {
-                        await botClient.SendMessage(update.Message.Chat, "Вам нечего удалить, ваш список задач пуст!", _ct);
+                        await botClient.SendMessage(update.Message?.Chat, "Вам нечего удалить, ваш список задач пуст!");
                     }
                 }
                 else
                 {
-                    await botClient.SendMessage(update.Message.Chat, "Вы не ввели Id задачи. Повторите снова.", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Вы не ввели Id задачи. Повторите снова.");
                 }
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
         }
         /// <summary>
@@ -278,24 +312,24 @@ namespace Menu.TelegramBot
             //Проверка пользователя
             if (_currentUser is not null)
             {
-                var tasks = await _itemService.GetActiveByUserId(_currentUser.UserId, _ct);
+                var tasks = await _itemService.GetActiveByUserId(_currentUser.UserId);
                 if (tasks.Any())
                 {
                     var j = 1;
                     foreach (var t in tasks)
                     {
-                        await botClient.SendMessage(update.Message.Chat, $"{j}. {t.Name} - {t.CreatedAt} - {t.Id}", _ct);
+                        await botClient.SendMessage(update.Message?.Chat, $"{j}. {t.Name} - {t.CreatedAt} - '{t.Id}'");
                         j++;
                     }
                 }
                 else
                 {
-                    await botClient.SendMessage(update.Message.Chat, "Ваш список задач пуст! Добавте задачи.", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Ваш список задач пуст! Добавте задачи.");
                 }
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
         }
         /// <summary>
@@ -311,23 +345,23 @@ namespace Menu.TelegramBot
                     if (!Guid.TryParse(_cmd?[1], out Guid id))
                     {
                         //throw new ArgumentException($"Некорректный Id {_cmd?[1]}.");
-                        await botClient.SendMessage(update.Message.Chat, $"Некорректный Id {_cmd?[1]}.", _ct);
+                        await botClient.SendMessage(update.Message?.Chat, $"Некорректный Id {_cmd?[1]}.");
                     }
                     else
                     {
                         //Изменение статуса задачи на "Завершённая"
-                        await _itemService.MarkCompleted(id, _ct);
-                        await botClient.SendMessage(update.Message.Chat, $"Задаче {_cmd?[1]}, присвоен статус \"Выполненная\".", _ct);
+                        await _itemService.MarkCompleted(id);
+                        await botClient.SendMessage(update.Message?.Chat, $"Задаче {_cmd?[1]}, присвоен статус \"Выполненная\".");
                     }
                 }
                 else
                 {
-                    await botClient.SendMessage(update.Message.Chat, "Вы не ввели Id задачи. Повторите снова.", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Вы не ввели Id задачи. Повторите снова.");
                 }                
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
             
         }
@@ -339,24 +373,24 @@ namespace Menu.TelegramBot
             //Проверка пользователя
             if (_currentUser is not null)
             {
-                var tasks = await _itemService.GetAllByUserId(_currentUser.UserId, _ct);
+                var tasks = await _itemService.GetAllByUserId(_currentUser.UserId);
                 if (tasks.Any())
                 {
                     var j = 1;
                     foreach (var t in tasks)
                     {
-                        await botClient.SendMessage(update.Message.Chat, $"{j}. ({t.State}) {t.Name} - {t.CreatedAt} - {t.Id}", _ct);
+                        await botClient.SendMessage(update.Message?.Chat, $"{j}. ({t.State}) {t.Name} - {t.CreatedAt} - '{t.Id}'");
                         j++;
                     }
                 }
                 else
                 {
-                    await botClient.SendMessage(update.Message.Chat, "Ваш список задач пуст! Добавте задачи.", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Ваш список задач пуст! Добавте задачи.");
                 }
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
             
         }     
@@ -368,13 +402,13 @@ namespace Menu.TelegramBot
             //Проверка пользователя
             if (_currentUser is not null)
             {
-                var (total, completed, active, generatedAt) = await _reportService.GetUserStats(_currentUser.UserId, _ct);
+                var (total, completed, active, generatedAt) = await _reportService.GetUserStats(_currentUser.UserId);
 
-                await botClient.SendMessage(update.Message.Chat, $"Статистика по задачам на {generatedAt}. Всего: {total}; Завершённых: {completed}; Активныых: {active};", _ct);
+                await botClient.SendMessage(update.Message?.Chat, $"Статистика по задачам на {generatedAt}. Всего: {total}; Завершённых: {completed}; Активныых: {active};");
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
         }
         /// <summary>
@@ -387,40 +421,40 @@ namespace Menu.TelegramBot
             {
                 if (_cmd.Length >= 2)
                 {
-                    var tasks = await _itemService.Find(_currentUser, _cmd[1], _ct);
+                    var tasks = await _itemService.Find(_currentUser, _cmd[1]);
                     if (tasks.Any())
                     {
                         var j = 1;
                         foreach (var t in tasks)
                         {
-                            await botClient.SendMessage(update.Message.Chat, $"{j}. ({t.State}) {t.Name} - {t.CreatedAt} - {t.Id}", _ct);
+                            await botClient.SendMessage(update.Message?.Chat, $"{j}. ({t.State}) {t.Name} - {t.CreatedAt} - {t.Id}");
                             j++;
                         }
                     }
                     else
                     {
-                        await botClient.SendMessage(update.Message.Chat, "Ваш список задач пуст! Добавте задачи и повторите снова.", _ct);
+                        await botClient.SendMessage(update.Message?.Chat, "Ваш список задач пуст! Добавте задачи и повторите снова.");
                     }
                 }
                 else
                 {
-                    await botClient.SendMessage(update.Message.Chat, "Вы не ввели prefix сортировки задачи. Повторите снова.", _ct);
+                    await botClient.SendMessage(update.Message?.Chat, "Вы не ввели prefix сортировки задачи. Повторите снова.");
                 }
             }
             else
             {
-                await botClient.SendMessage(update.Message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", _ct);
+                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
             
         }
         /// <summary>
         /// Выполнение команды Exit
         /// </summary>
-        public void ExecuteExitCommand()
+        public async Task ExecuteExitCommand(ITelegramBotClient botClient, Update update)
         {
             ;
         }
-        public Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken ct)
+        public Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, HandleErrorSource source, CancellationToken cancellationToken)
         {
             Console.WriteLine($"HandleError: {exception})");
             return Task.CompletedTask;
