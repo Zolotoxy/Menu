@@ -9,9 +9,9 @@ namespace Menu.Core.DataAccess
     internal interface IUserRepository
     {
         //Поиск и возврат пользователя по userId
-        Task<ToDoUser>? GetUser(Guid userId);
+        Task<ToDoUser?> GetUser(Guid userId);
         //Поиск и возврат пользователя по telegramUserId
-        Task<ToDoUser>? GetUserByTelegramUserId(long telegramUserId);
+        Task<ToDoUser?> GetUserByTelegramUserId(long telegramUserId);
         //Добавление пользователя в список
         Task Add(ToDoUser user);
     }

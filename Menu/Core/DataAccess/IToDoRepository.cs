@@ -8,23 +8,23 @@ namespace Menu.Core.DataAccess
     internal interface IToDoRepository
     {
         //Возвращает все задачи ToDoItem для UserId
-        Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId);
+        public Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId);
         //Возвращает ToDoItem для UserId со статусом Active
-        Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId);
+        public Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId);
         //Возвращает задачи пользователя которые удовлетворяют предикату
-        Task<IReadOnlyList<ToDoItem>> Find(Guid userId, Func<ToDoItem, bool> predicate);
+        public Task<IReadOnlyList<ToDoItem>> Find(Guid userId, Func<ToDoItem, bool> predicate);
         //Возвращает задачу по id
-        Task<ToDoItem?> Get(Guid id);
+        public Task<ToDoItem?> Get(Guid id);
         //Добавление задачи 
-        Task Add(ToDoItem item);
+        public Task Add(ToDoItem item);
         //Обносление задачи
-        Task Update(ToDoItem? item);
+        public Task Update(ToDoItem? item);
         //удаление задачи
-        Task Delete(Guid id);
+        public Task Delete(Guid id);
         //Проверяет есть ли задача с таким именем у пользователя
-        Task<bool> ExistsByName(Guid userId, string name);
+        public Task<bool> ExistsByName(Guid userId, string name);
         //Возвращает количество активных задач у пользователя
-        Task<int> CountActive(Guid userId);
+        public Task<int> CountActive(Guid userId);
         
     }
 }

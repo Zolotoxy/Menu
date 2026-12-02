@@ -43,8 +43,14 @@ namespace Menu
                 new BotCommand { Command = "exit",     Description = "Выход" },
             };
 
-            var userRepository = new InMemoryUserRepository();
-            var itemRepository = new InMemoryToDoRepository();
+            //var userRepository = new InMemoryUserRepository();
+             //var userRepository = new InMemoryUserRepository();
+           
+            string todoFolder = Path.Combine(AppContext.BaseDirectory, "data", "todos");
+            string userFolder = Path.Combine(AppContext.BaseDirectory, "data", "user");
+
+            var userRepository = new FileUserRepository(userFolder);
+            var itemRepository = new FileToDoRepository(todoFolder);
 
             var userService = new UserService(userRepository);
             var itemService = new ToDoService(itemRepository);
