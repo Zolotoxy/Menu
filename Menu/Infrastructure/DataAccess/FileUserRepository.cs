@@ -1,25 +1,22 @@
 ﻿using Menu.Core.DataAccess;
 using Menu.Core.Entities;
-using Menu.Core.Services;
-using System;
-using System.Collections.Generic;
-using System.Reflection.Metadata.Ecma335;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Telegram.Bot.Types;
 
 namespace Menu.Infrastructure.DataAccess
 {
     internal sealed class FileUserRepository : IUserRepository
     {
+        //настройка сериализации
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
             //для руских символов
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
+        //базовый путь к папке для пользователей
         private readonly string? _baseFolder;
+        //получить путь к папке и файлами пользователей
         private string GetFilePath(Guid userId) => Path.Combine(_baseFolder, $"{userId}.json");
         public FileUserRepository(string baseFolder)
         {
@@ -32,13 +29,13 @@ namespace Menu.Infrastructure.DataAccess
             //создаём папку а если создана то нет
             Directory.CreateDirectory(_baseFolder);
         }
-
+        //сохранить пользователя на диске
         public Task Add(ToDoUser user)
         {
             ArgumentNullException.ThrowIfNull(user);
             return SaveUserAsync(user);
         }
-
+        //считать пользователя с диска по ID
         public async Task<ToDoUser?> GetUser(Guid userId)
         {
             foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
@@ -52,7 +49,7 @@ namespace Menu.Infrastructure.DataAccess
             }
             return null;
         }
-
+        //считать пользователя с диска по ID telegram
         public async Task<ToDoUser?> GetUserByTelegramUserId(long telegramUserId)
         {
             foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
@@ -66,11 +63,13 @@ namespace Menu.Infrastructure.DataAccess
             }
             return null;
         }
+        //прочитать пользователя с диска
         private static async Task<ToDoUser?> ReadUserAsync(string path)
         {
             string json = await File.ReadAllTextAsync(path);
             return JsonSerializer.Deserialize<ToDoUser?>(json, JsonOptions);
         }
+        //записать пользователя на диск
         private async Task SaveUserAsync(ToDoUser user)
         {
             string path = GetFilePath(user.UserId);

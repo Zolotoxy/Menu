@@ -1,22 +1,24 @@
 ﻿using Menu.Core.DataAccess;
 using Menu.Core.Entities;
-using System;
-using System.Collections.Generic;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Menu.Infrastructure.DataAccess
 {
-    internal class FileToDoRepository : IToDoRepository
+    internal sealed class FileToDoRepository : IToDoRepository
     {
+        //сохранение индекса для быстрого нахождения файла и папки
+        private readonly Dictionary<Guid, Guid> _index;
+        //настройка сериализации
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
             //для руских символов
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
-        private readonly string? _baseFolder;
+        //базовый путь к папке дял задач и пользователя
+        private readonly string _baseFolder;
+        
         public FileToDoRepository(string? baseFolder)
         {
             //Проверка на корректность
@@ -27,17 +29,25 @@ namespace Menu.Infrastructure.DataAccess
             _baseFolder = baseFolder;
             //создаём папку а если создана то нет
             Directory.CreateDirectory(_baseFolder);
+            //первая прогрузка файлов и папок
+            _index = LoadOrBuildIndex();
         }
-        private string GetFilePath(Guid id) => Path.Combine(_baseFolder, $"{id}.json");
-
+        //получить путь папки пользователя
+        private string GetUserFolder(Guid userId) => Path.Combine(_baseFolder, userId.ToString());
+        //получить путь папки задач пользователя
+        private string GetItemPath(Guid userId, Guid itemId) => Path.Combine(GetUserFolder(userId), $"{itemId}.json");
+        //получить путь папки задач пользователя
+        private string GetItemPath(ToDoItem item) => GetItemPath(item.User.UserId, item.Id);
+        //получить путь папки для индекса
+        private string GetIndexPath() => Path.Combine(_baseFolder, "index.json");
+        //счётчик активных задач пользователя
         public async Task<int> CountActive(Guid userId)
         {
             int count = 0;
-            foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
+            foreach (string file in EnumerateUserFiles(userId))
             {
                 ToDoItem? item = await ReadItemAsync(file);
                 if (item is not null &&
-                    item.User.UserId == userId &&
                     item.State == ToDoItemState.Active)
                 {
                     count++;
@@ -46,20 +56,26 @@ namespace Menu.Infrastructure.DataAccess
             return count;
 
         }
-
-        public Task Delete(Guid id)
+        //удаление задачи пользователя
+        public async Task Delete(Guid id)
         {
-            File.Delete(GetFilePath(id));
-            return Task.CompletedTask;
-        }
+            if (!_index.TryGetValue(id, out Guid userId))
+            {
+                return;
+            }
 
+            File.Delete(GetItemPath(userId, id));
+
+            _index.Remove(id);
+            await SaveIndexAsync();
+        }
+        //проверка на существующую задачу у пользователя
         public async Task<bool> ExistsByName(Guid userId, string name)
         {
-            foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
+            foreach (string file in EnumerateUserFiles(userId))
             {
                 ToDoItem? item = await ReadItemAsync(file);
                 if (item is not null &&
-                    item.User.UserId == userId &&
                     item.Name == name)
                 {
                     return true;
@@ -67,49 +83,64 @@ namespace Menu.Infrastructure.DataAccess
             }
             return false;
         }
-
-        public Task Add(ToDoItem item)
+        //добавить задачу пользователю
+        public async Task Add(ToDoItem item)
         {
             ArgumentNullException.ThrowIfNull(item);
-            return SaveItemAsync(item);
-        }
+            await SaveItemAsync(item);
 
+            _index[item.Id] = item.User.UserId;
+            await SaveIndexAsync();
+
+        }
+        //сохранить индекс
+        private async Task SaveIndexAsync()
+        {
+            string path = GetIndexPath();
+            string tempPath = path + ".tmp";
+            string json = JsonSerializer.Serialize(_index, JsonOptions);
+
+            await File.WriteAllTextAsync(tempPath, json);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        //поиск 
         public async Task<IReadOnlyList<ToDoItem>> Find(Guid userId, Func<ToDoItem, bool> predicate)
         {
             ArgumentNullException.ThrowIfNull(predicate);
+
             var result = new List<ToDoItem>();
-            foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
+            foreach (string file in EnumerateUserFiles(userId))
             {
                 ToDoItem? item = await ReadItemAsync(file);
                 if(item is not null &&
-                    item.User.UserId == userId &&
-                    predicate (item))
+                    predicate(item))
                 {
                     result.Add(item);
                 }
             }
             return result;
         }
-
+        //получить задачу пользователя по id задачи
         public async Task<ToDoItem?> Get(Guid id)
         {
-            string path = GetFilePath(id);
-            if (!File.Exists(path))
+            if (!_index.TryGetValue(id, out Guid userId))
             {
                 return null;
             }
-            return await ReadItemAsync(path);
-        }
 
+            string path = GetItemPath(userId, id);
+            
+            return File.Exists(path) ? await ReadItemAsync(path) : null;
+        }
+        //получить список активных задач пользователя
         public async Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId)
         {
             var result = new List<ToDoItem>();
-            foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
+            foreach (string file in EnumerateUserFiles(userId))
             {
                 ToDoItem? item = await ReadItemAsync(file);
 
                 if (item is not null &&
-                    item.User.UserId == userId &&
                     item.State == ToDoItemState.Active)
                 {
                     result.Add(item);
@@ -117,41 +148,131 @@ namespace Menu.Infrastructure.DataAccess
             }
             return result;
         }
-
+        //получить список всех задач пользователя
         public async Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId)
         {
             var result = new List<ToDoItem>();
-            foreach (string file in Directory.EnumerateFiles(_baseFolder, "*.json"))
+            foreach (string file in EnumerateUserFiles(userId))
             {
                 ToDoItem? item = await ReadItemAsync(file);
 
-                if (item is not null && item.User.UserId == userId)
+                if (item is not null)
                 {
                     result.Add(item);
                 }
             }
             return result;
         }
-
-        public Task Update(ToDoItem? item)
+        //обновить задачу пользователя
+        public async Task Update(ToDoItem? item)
         {
             ArgumentNullException.ThrowIfNull(item);
-            return SaveItemAsync(item);
+
+            // Если пользователь изменился — удаляем старый файл из старой папки.
+            if (_index.TryGetValue(item.Id, out Guid oldUserId) &&
+                oldUserId != item.User.UserId)
+            {
+                File.Delete(GetItemPath(oldUserId, item.Id));
+            }
+
+            await SaveItemAsync(item);
+
+            _index[item.Id] = item.User.UserId;
+            await SaveIndexAsync();
         }
+        //прочитать задачу с папки
         private static async Task<ToDoItem?> ReadItemAsync(string path)
         {
             string json = await File.ReadAllTextAsync(path);
-            return JsonSerializer.Deserialize<ToDoItem?>(json, JsonOptions);
+            return JsonSerializer.Deserialize<ToDoItem>(json, JsonOptions);
         }
+        //сохранить задачу в папке
         private async Task SaveItemAsync (ToDoItem item)
         {
-            string path = GetFilePath(item.Id);
+            //получаем путь и имя папки
+            string userFolder = GetUserFolder(item.User.UserId);
+            //создаём папку
+            Directory.CreateDirectory(userFolder);
+
+            string path = GetItemPath(item);
             string tempPath = path + ".tmp";
             string json = JsonSerializer.Serialize(item, JsonOptions);
 
             //если приложение упадёт во время записи, старый файл останется целым
             await File.WriteAllTextAsync(tempPath, json);
-            File.Move(tempPath, path, true);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        //получить список папок пользователей
+        private IEnumerable<string> EnumerateUserFiles(Guid userId)
+        {
+            string folder = GetUserFolder(userId);
+
+            return Directory.Exists(folder)
+                ? Directory.EnumerateFiles(folder, "*.json")
+                : Array.Empty<string>();
+        }
+        //считать или создать индекс с диска
+        private Dictionary<Guid, Guid> LoadOrBuildIndex()
+        {
+            string path = GetIndexPath();
+            if (File.Exists(path))
+            {
+                try
+                {
+                    string json = File.ReadAllText(path);
+                    var loaded = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(json, JsonOptions);
+
+                    if (loaded is not null)
+                    {
+                        return loaded;
+                    }
+                }
+                catch (JsonException)
+                {
+                    //файл битый, перестроим ниже
+                }
+            }
+            var rebuild = BuildIndex();
+            SaveIndex(rebuild);
+            return rebuild;
+        }
+        //сохранить индекс на диске
+        private void SaveIndex(Dictionary<Guid, Guid> rebuild)
+        {
+            string path = GetIndexPath();
+            string tempPath = path + ".tmp";
+            string json = JsonSerializer.Serialize(rebuild, JsonOptions);
+
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        //считать и наполнить индекс с диска
+        private Dictionary<Guid, Guid> BuildIndex()
+        {
+            var index = new Dictionary<Guid, Guid>();
+            foreach (string userFolder in Directory.EnumerateDirectories(_baseFolder))
+            {
+                string folderName = Path.GetFileName(userFolder);
+
+                //страховка если в папке окажутся другие файлы а не падать
+                if (!Guid.TryParse(folderName, out Guid userId))
+                {
+                    continue; //пропускаем не папки пользователя
+                }
+                foreach (string file in Directory.EnumerateFiles(userFolder, "*.json"))
+                {
+                    string fileName = Path.GetFileNameWithoutExtension(file);
+
+                    //страховка если в папке окажутся другие файлы а не падать
+                    if (!Guid.TryParse(fileName, out Guid itemId))
+                    {
+                        continue; //на всякий случай
+                    }
+                    index[itemId] = userId;
+                }
+            }
+
+            return index;
         }
     }
 }
