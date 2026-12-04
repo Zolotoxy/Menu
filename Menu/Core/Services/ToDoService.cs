@@ -62,8 +62,15 @@ namespace Menu.Core.Services
         //Отметить задачу "Выполнено"
         public async Task MarkCompleted(Guid id)
         {
-            var task = Get(id);
-            await _itemRepository.Update(await task);
+            var task = await Get(id);
+            if (task is null)
+            {
+                throw new ArgumentException(nameof(task));
+            }
+            task.State = ToDoItemState.Completed;
+            task.StateChangedAt = DateTime.UtcNow;
+
+            await _itemRepository.Update(task);
         }
         //проверка максим кол-во задач
         public async Task IsMaxCountTasks(ToDoUser user)

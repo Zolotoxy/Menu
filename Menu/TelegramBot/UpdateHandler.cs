@@ -227,7 +227,7 @@ namespace Menu.TelegramBot
         public async Task ExecuteInfoCommand(ITelegramBotClient botClient, Update update)
         {
             var name = _currentUser?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.4.4; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.4.5; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
@@ -404,7 +404,7 @@ namespace Menu.TelegramBot
             {
                 var (total, completed, active, generatedAt) = await _reportService.GetUserStats(_currentUser.UserId);
 
-                await botClient.SendMessage(update.Message?.Chat, $"Статистика по задачам на {generatedAt}. Всего: {total}; Завершённых: {completed}; Активныых: {active};");
+                await botClient.SendMessage(update.Message?.Chat, $"Статистика по задачам на {generatedAt}. Всего: {total}; Завершённых: {completed}; Активных: {active};");
             }
             else
             {

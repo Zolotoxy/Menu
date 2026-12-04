@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Menu.Infrastructure.DataAccess
 {
-    internal sealed class FileToDoRepository : IToDoRepository
+    internal sealed class FileToDoRepository : IToDoRepository, IDisposable
     {
         //сохранение индекса для быстрого нахождения файла и папки
         private readonly Dictionary<Guid, Guid> _index;
@@ -18,6 +18,8 @@ namespace Menu.Infrastructure.DataAccess
         };
         //базовый путь к папке дял задач и пользователя
         private readonly string _baseFolder;
+        //блокировщик файла
+        private readonly SemaphoreSlim _fileLock = new(1, 1);
         
         public FileToDoRepository(string? baseFolder)
         {
@@ -43,54 +45,88 @@ namespace Menu.Infrastructure.DataAccess
         //счётчик активных задач пользователя
         public async Task<int> CountActive(Guid userId)
         {
-            int count = 0;
-            foreach (string file in EnumerateUserFiles(userId))
+            await _fileLock.WaitAsync();
+            try
             {
-                ToDoItem? item = await ReadItemAsync(file);
-                if (item is not null &&
-                    item.State == ToDoItemState.Active)
+                int count = 0;
+                foreach (string file in EnumerateUserFiles(userId))
                 {
-                    count++;
+                    ToDoItem? item = await ReadItemAsync(file);
+                    if (item is not null &&
+                        item.State == ToDoItemState.Active)
+                    {
+                        count++;
+                    }
                 }
+                return count;
             }
-            return count;
-
+            finally
+            {
+                _fileLock.Release();
+            }
         }
         //удаление задачи пользователя
         public async Task Delete(Guid id)
         {
-            if (!_index.TryGetValue(id, out Guid userId))
+            await _fileLock.WaitAsync();
+            try
             {
-                return;
+                if (!_index.TryGetValue(id, out Guid userId))
+                {
+                    return;
+                }
+
+                File.Delete(GetItemPath(userId, id));
+
+                _index.Remove(id);
+                await SaveIndexAsync();
             }
-
-            File.Delete(GetItemPath(userId, id));
-
-            _index.Remove(id);
-            await SaveIndexAsync();
+            finally
+            {
+                _fileLock.Release();
+            }
+            
         }
         //проверка на существующую задачу у пользователя
         public async Task<bool> ExistsByName(Guid userId, string name)
         {
-            foreach (string file in EnumerateUserFiles(userId))
+            await _fileLock.WaitAsync();
+            try
             {
-                ToDoItem? item = await ReadItemAsync(file);
-                if (item is not null &&
-                    item.Name == name)
+                foreach (string file in EnumerateUserFiles(userId))
                 {
-                    return true;
+                    ToDoItem? item = await ReadItemAsync(file);
+                    if (item is not null &&
+                        item.Name == name)
+                    {
+                        return true;
+                    }
                 }
+                return false;
             }
-            return false;
+            finally
+            {
+                _fileLock.Release();
+            } 
         }
         //добавить задачу пользователю
         public async Task Add(ToDoItem item)
         {
             ArgumentNullException.ThrowIfNull(item);
-            await SaveItemAsync(item);
 
-            _index[item.Id] = item.User.UserId;
-            await SaveIndexAsync();
+            await _fileLock.WaitAsync();
+            try
+            {
+                await SaveItemAsync(item);
+
+                _index[item.Id] = item.User.UserId;
+                await SaveIndexAsync();
+            }
+            finally
+            {
+                _fileLock.Release();
+            }
+            
 
         }
         //сохранить индекс
@@ -108,77 +144,103 @@ namespace Menu.Infrastructure.DataAccess
         {
             ArgumentNullException.ThrowIfNull(predicate);
 
-            var result = new List<ToDoItem>();
-            foreach (string file in EnumerateUserFiles(userId))
-            {
-                ToDoItem? item = await ReadItemAsync(file);
-                if(item is not null &&
-                    predicate(item))
-                {
-                    result.Add(item);
-                }
-            }
-            return result;
+            var items = await GetAllByUserId(userId);
+            return items.Where(predicate).ToList();
         }
         //получить задачу пользователя по id задачи
         public async Task<ToDoItem?> Get(Guid id)
         {
-            if (!_index.TryGetValue(id, out Guid userId))
+            await _fileLock.WaitAsync();
+            try
             {
-                return null;
-            }
+                if (!_index.TryGetValue(id, out Guid userId))
+                {
+                    return null;
+                }
 
-            string path = GetItemPath(userId, id);
-            
-            return File.Exists(path) ? await ReadItemAsync(path) : null;
+                string path = GetItemPath(userId, id);
+
+                return File.Exists(path) ? await ReadItemAsync(path) : null;
+            }
+            finally
+            {
+                _fileLock.Release();
+            }
         }
         //получить список активных задач пользователя
         public async Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId)
         {
-            var result = new List<ToDoItem>();
-            foreach (string file in EnumerateUserFiles(userId))
+            await _fileLock.WaitAsync();
+            try
             {
-                ToDoItem? item = await ReadItemAsync(file);
-
-                if (item is not null &&
-                    item.State == ToDoItemState.Active)
+                var result = new List<ToDoItem>();
+                foreach (string file in EnumerateUserFiles(userId))
                 {
-                    result.Add(item);
+                    ToDoItem? item = await ReadItemAsync(file);
+
+                    if (item is not null &&
+                        item.State == ToDoItemState.Active)
+                    {
+                        result.Add(item);
+                    }
                 }
+                return result;
             }
-            return result;
+            finally
+            {
+                _fileLock.Release();
+            }
+            
         }
         //получить список всех задач пользователя
         public async Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId)
         {
-            var result = new List<ToDoItem>();
-            foreach (string file in EnumerateUserFiles(userId))
+            await _fileLock.WaitAsync();
+            try
             {
-                ToDoItem? item = await ReadItemAsync(file);
-
-                if (item is not null)
+                var result = new List<ToDoItem>();
+                foreach (string file in EnumerateUserFiles(userId))
                 {
-                    result.Add(item);
+                    ToDoItem? item = await ReadItemAsync(file);
+
+                    if (item is not null)
+                    {
+                        result.Add(item);
+                    }
                 }
+                return result;
             }
-            return result;
+            finally
+            {
+                _fileLock.Release();
+            }
+            
         }
         //обновить задачу пользователя
         public async Task Update(ToDoItem? item)
         {
             ArgumentNullException.ThrowIfNull(item);
 
-            // Если пользователь изменился — удаляем старый файл из старой папки.
-            if (_index.TryGetValue(item.Id, out Guid oldUserId) &&
-                oldUserId != item.User.UserId)
+            await _fileLock.WaitAsync();
+            try
             {
-                File.Delete(GetItemPath(oldUserId, item.Id));
+                // Если пользователь изменился — удаляем старый файл из старой папки.
+                if (_index.TryGetValue(item.Id, out Guid oldUserId) &&
+                    oldUserId != item.User.UserId)
+                {
+                    File.Delete(GetItemPath(oldUserId, item.Id));
+                }
+
+                await SaveItemAsync(item);
+
+                _index[item.Id] = item.User.UserId;
+                await SaveIndexAsync();
             }
-
-            await SaveItemAsync(item);
-
-            _index[item.Id] = item.User.UserId;
-            await SaveIndexAsync();
+            finally
+            {
+                _fileLock.Release();
+            }
+            
         }
         //прочитать задачу с папки
         private static async Task<ToDoItem?> ReadItemAsync(string path)
@@ -274,5 +336,7 @@ namespace Menu.Infrastructure.DataAccess
 
             return index;
         }
+
+        public void Dispose() => _fileLock.Dispose();
     }
 }
