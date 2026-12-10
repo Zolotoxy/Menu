@@ -25,6 +25,8 @@ namespace Menu.TelegramBot
         private  IUserService _userService;
         //Хранилище задач
         private IToDoService _itemService;
+        //
+        private readonly CancellationTokenSource _cts;
         //Статистика пользователя по задачам
         private IToDoReportService _reportService;
         //текущий пользователь
@@ -33,11 +35,12 @@ namespace Menu.TelegramBot
         private string[]? _cmd;
 
         //Конструктор
-        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService)
+        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService, CancellationTokenSource cts)
         {
             _userService = userService;
             _itemService = itemService;
             _reportService = reportService;
+            _cts = cts;
         }
         public async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
@@ -139,7 +142,8 @@ namespace Menu.TelegramBot
                 //выход пользователя из программы
                 case "/exit":
 
-                    await ExecuteExitCommand(botClient, update);
+                    await botClient.SendMessage(update.Message?.Chat, "Завершаю работу. До встречи!", cancellationToken: ct);
+                    _cts.Cancel();
                     break;
                 //если ввёл неправильно команду
                 default:
@@ -227,7 +231,7 @@ namespace Menu.TelegramBot
         public async Task ExecuteInfoCommand(ITelegramBotClient botClient, Update update)
         {
             var name = _currentUser?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.4.5; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.4.6; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
@@ -446,13 +450,6 @@ namespace Menu.TelegramBot
                 await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
             }
             
-        }
-        /// <summary>
-        /// Выполнение команды Exit
-        /// </summary>
-        public async Task ExecuteExitCommand(ITelegramBotClient botClient, Update update)
-        {
-            ;
         }
         public Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, HandleErrorSource source, CancellationToken cancellationToken)
         {

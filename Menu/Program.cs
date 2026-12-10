@@ -64,7 +64,7 @@ namespace Menu
                 DropPendingUpdates = true
             };
                 
-            var handler = new UpdateHandler(userService, itemService, reportService);
+            var handler = new UpdateHandler(userService, itemService, reportService, cts);
             //отображение списка меню в телеграмме
             await botClient.SetMyCommands(commands, cancellationToken: cts.Token);
 
@@ -78,18 +78,22 @@ namespace Menu
 
                 while (!cts.IsCancellationRequested)
                 {
-                    var key = Console.ReadKey(intercept: true);
-
-                    if (key.Key == ConsoleKey.A)
+                    
+                    if (!Console.IsInputRedirected && Console.KeyAvailable)
                     {
-                        WriteLine("\nЗавершение работы...");
-                        
-                        break;
+                        var key = Console.ReadKey(intercept: true);
 
-                    }
+                        if (key.Key == ConsoleKey.A)
+                        {
+                            WriteLine("\nЗавершение работы...");
+                            cts.Cancel();
+                            break;
 
-                    var info = await botClient.GetMe(cts.Token);
-                    WriteLine($"Бот: {info.FirstName} (@{info.Username}), Id={info.Id}");
+                        }
+                        var info = await botClient.GetMe(cts.Token);
+                        WriteLine($"Бот: {info.FirstName} (@{info.Username}), Id={info.Id}");
+                    }    
+                    await Task.Delay(100, cts.Token);
                 }
 
                 //await Task.Delay(Timeout.Infinite, cts.Token);
