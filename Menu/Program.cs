@@ -8,6 +8,7 @@ using Menu.Core.Services;
 using Menu.TelegramBot;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types.Enums;
+using Menu.TelegramBot.Scenarios;
 
 namespace Menu
 {
@@ -55,6 +56,8 @@ namespace Menu
             var userService = new UserService(userRepository);
             var itemService = new ToDoService(itemRepository);
             var reportService = new ToDoReportService(itemRepository);
+            var scenarios = new ;
+            var contextRepository = new InMemoryScenarioContextRepository();
 
 
             var botClient = new TelegramBotClient(new TelegramBotClientOptions(token));
@@ -64,7 +67,7 @@ namespace Menu
                 DropPendingUpdates = true
             };
                 
-            var handler = new UpdateHandler(userService, itemService, reportService, cts);
+            var handler = new UpdateHandler(userService, itemService, reportService, scenarios, contextRepository, cts);
             //отображение списка меню в телеграмме
             await botClient.SetMyCommands(commands, cancellationToken: cts.Token);
 

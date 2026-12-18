@@ -1,5 +1,6 @@
 ﻿using Menu.Core.Entities;
 using Menu.Core.Services;
+using Menu.TelegramBot.Scenarios;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -33,14 +34,21 @@ namespace Menu.TelegramBot
         private ToDoUser? _currentUser;
         //_cmd[0] -команда, _cmd[1] -аргумент
         private string[]? _cmd;
+        //Логика работы сценариев
+        private IEnumerable<IScenario> _scenarios;
+        //Репозиторий, отвечает за доступ к контекстам пользователей
+        private IScenarioContextRepository _contextRepository;
 
         //Конструктор
-        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService, CancellationTokenSource cts)
+        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService,
+                            IEnumerable<IScenario> scenarios, IScenarioContextRepository contextRepository, CancellationTokenSource cts)
         {
             _userService = userService;
             _itemService = itemService;
             _reportService = reportService;
             _cts = cts;
+            _scenarios = scenarios;
+            _contextRepository = contextRepository;
         }
         public async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
@@ -48,6 +56,7 @@ namespace Menu.TelegramBot
 
             try
             {
+                
                 //await botClient.SendMessage(update.Message?.Chat.Id,
                 //        text: "Удаляем клавиатуру:",
                 //        replyMarkup: new ReplyKeyboardRemove()
@@ -59,7 +68,13 @@ namespace Menu.TelegramBot
                     await botClient.SendMessage(update.Message?.Chat, "Здравтсвуйте! " + NOT_NAME);
                     _start = false;
                 }
-                
+
+                var context = await _contextRepository.GetContext(update.Message.From.Id, ct);
+                if (context is not null)
+                {
+                    await ProcessScenario(botClient, context, update, ct);
+                    return;
+                }
                 
 
                 await ExecuteCommand(botClient, update, ct);
@@ -231,7 +246,7 @@ namespace Menu.TelegramBot
         public async Task ExecuteInfoCommand(ITelegramBotClient botClient, Update update)
         {
             var name = _currentUser?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.5.2; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.5.3; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
@@ -455,6 +470,25 @@ namespace Menu.TelegramBot
         {
             Console.WriteLine($"HandleError: {exception})");
             return Task.CompletedTask;
+        }
+        //Проверить сценарий
+        private IScenario GetScenario(ScenarioType scenario)
+        {
+            var result = _scenarios.FirstOrDefault(s => s.CanHandle(scenario));
+            return result ?? throw new InvalidOperationException($"Сценарий {scenario} не найден.");
+        }
+        private async Task ProcessScenario(ITelegramBotClient botClient, ScenarioContext context, Update update, CancellationToken ct)
+        {
+            var scenario = GetScenario(context.CurrentScenario);
+            var result = await scenario.HandleMessageAsync(botClient, context, update, ct);
+            if (result == ScenarioResult.Completed)
+            {
+                await _contextRepository.ResetContext(context.UserId, ct);
+            }
+            else
+            {
+                await _contextRepository.SetContext(context.UserId, context, ct);
+            }
         }
     }
 }
