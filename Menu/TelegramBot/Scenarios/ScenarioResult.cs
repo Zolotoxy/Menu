@@ -6,7 +6,8 @@ namespace Menu.TelegramBot.Scenarios
 {
     public enum ScenarioResult
     {
-        Transition, //Переход к следующему шагу. Сообщение обработано, но сценарий еще не завершен
+        //Переход к следующему шагу. Сообщение обработано, но сценарий еще не завершен
+        Transition,
         Completed //Сценарий завершен
     }
 }

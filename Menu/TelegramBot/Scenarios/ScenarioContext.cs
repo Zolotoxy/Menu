@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Xml;
 
 namespace Menu.TelegramBot.Scenarios
 {
@@ -16,6 +17,7 @@ namespace Menu.TelegramBot.Scenarios
         public ScenarioContext(ScenarioType scenario)
         {
             CurrentScenario = scenario;
+            Data = new Dictionary<string, object>();
         }
     }
 }

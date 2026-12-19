@@ -33,6 +33,12 @@ namespace Menu.Core.Services
         //Добавить задачу
         public async Task<ToDoItem> Add(ToDoUser user, string name)
         {
+            //Проверка на установленное количество задач
+            await IsMaxCountTasks(user);
+
+            //Проверка на установленную длинну задачи 
+            await IsMaxLenghtTask(name);
+
             if (await IsDublicate(user.UserId, name))
             {
                 throw new ArgumentException($"Задача \"{name}\" у пользователя с Id \"{user.UserId}\" существует.");
