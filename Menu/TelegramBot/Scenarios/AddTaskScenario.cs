@@ -2,6 +2,7 @@
 using Menu.Core.Services;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using Telegram.Bot;
 using Telegram.Bot.Types;
@@ -11,6 +12,7 @@ namespace Menu.TelegramBot.Scenarios
     internal class AddTaskScenario : IScenario
     {
         private const string UserKey = "ToDoUser";
+        private const string NameKey = "Name";
         //Хранилище пользователей
         private IUserService _userService;
         //Хранилище задач
@@ -53,14 +55,41 @@ namespace Menu.TelegramBot.Scenarios
                 //бот уже попросил название задачи и ждёт его
                 case "Name":
                     {
-                        if (!context.Data.TryGetValue(UserKey, out var value) || value is not ToDoUser user)
+                        var name = update.Message?.Text?.Trim();
+
+                        if (string.IsNullOrWhiteSpace(name))
                         {
-                            throw new InvalidOperationException("В контексте сценария нет пользователя.");
+                            await botClient.SendMessage(update.Message.Chat, "Введите название задачи:");
+                            return ScenarioResult.Transition;
                         }
 
-                        string? name = update.Message.Text;
+                        context.Data[NameKey] = name;
+                        context.CurrentStep = "Deadline";
 
-                        await _itemService.Add(user, name);
+                        await botClient.SendMessage(update.Message.Chat, "Введите дату дедлайна в формате dd.MM.yyyy:");
+
+                        return ScenarioResult.Transition;
+                    }
+                case "Deadline":
+                    {
+                        var text = update.Message?.Text?.Trim();
+                        if (!DateTime.TryParseExact(text, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadLine))
+                        {
+                            await botClient.SendMessage(update.Message.Chat,"Неверный формат даты. Введите дату в формате dd.MM.yyyy:");
+
+                            return ScenarioResult.Transition;
+                        }
+                        // Достаём пользователя и название, которые сохранили раньше
+                        if (!context.Data.TryGetValue(UserKey, out var userObj) || userObj is not ToDoUser user ||
+                            !context.Data.TryGetValue(NameKey, out var nameObj) || nameObj is not string name)
+                        {
+                            await botClient.SendMessage(update.Message.Chat, "Не удалось восстановить данные задачи. Начните заново: /addtask");
+
+                            return ScenarioResult.Completed;
+                        }
+
+                        await _itemService.Add(user, name, deadLine);
+                        await botClient.SendMessage(update.Message.Chat, $"Задача \"{name}\" добавлена. Дедлайн: {deadLine:dd.MM.yyyy}");
 
                         return ScenarioResult.Completed;
                     }

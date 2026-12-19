@@ -24,7 +24,7 @@ namespace Menu.TelegramBot.Scenarios
         {
             ArgumentNullException.ThrowIfNull(context);
 
-            _contexts.Add(userId, context);
+            _contexts[userId] = context;
             return Task.CompletedTask;
         }
     }

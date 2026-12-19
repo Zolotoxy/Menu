@@ -31,7 +31,7 @@ namespace Menu.Core.Services
             return await _itemRepository.ExistsByName(userId, name);
         }
         //Добавить задачу
-        public async Task<ToDoItem> Add(ToDoUser user, string name)
+        public async Task<ToDoItem> Add(ToDoUser user, string name, DateTime deadLine)
         {
             //Проверка на установленное количество задач
             await IsMaxCountTasks(user);
@@ -45,7 +45,7 @@ namespace Menu.Core.Services
             }
             else
             {
-                var item = new ToDoItem(user, name);
+                var item = new ToDoItem(user, name, deadLine);
                 await _itemRepository.Add(item);
                 return item;
             }

@@ -290,7 +290,7 @@ namespace Menu.TelegramBot
         {
             var user = await _userService.GetUser(update.Message.From.Id);
             var name = user?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.5.4; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.5.5; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
