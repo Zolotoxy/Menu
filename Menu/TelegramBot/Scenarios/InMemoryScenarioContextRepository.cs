@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
 
@@ -6,7 +7,7 @@ namespace Menu.TelegramBot.Scenarios
 {
     public class InMemoryScenarioContextRepository : IScenarioContextRepository
     {
-        private Dictionary<long, ScenarioContext> _contexts = new Dictionary<long, ScenarioContext>();
+        private ConcurrentDictionary<long, ScenarioContext> _contexts = new ConcurrentDictionary<long, ScenarioContext>();
         //Получить контекст пользователя
         public Task<ScenarioContext?> GetContext(long userId, CancellationToken ct)
         {
@@ -16,7 +17,7 @@ namespace Menu.TelegramBot.Scenarios
         //Сбросить (очистить) контекст пользователя
         public Task ResetContext(long userId, CancellationToken ct)
         {
-            _contexts.Remove(userId);
+            _contexts.Remove(userId, out var value);
             return Task.CompletedTask;
         }
         //Задать контекст пользователя
