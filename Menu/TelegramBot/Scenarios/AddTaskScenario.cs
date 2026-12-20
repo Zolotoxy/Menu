@@ -88,7 +88,7 @@ namespace Menu.TelegramBot.Scenarios
                             return ScenarioResult.Completed;
                         }
 
-                        await _itemService.Add(user, name, deadLine);
+                        await _itemService.Add(user, name, deadLine, list);
                         await botClient.SendMessage(update.Message.Chat, $"Задача \"{name}\" добавлена. Дедлайн: {deadLine:dd.MM.yyyy}");
 
                         return ScenarioResult.Completed;

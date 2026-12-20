@@ -17,6 +17,7 @@ namespace Menu.Core.Entities
         public ToDoItemState State { get; set; }
         public DateTime? StateChangedAt { get; set; }
         public DateTime DeadLine {  get; set; }
+        public ToDoList? List { get; set; }
         public ToDoItem(ToDoUser user, string name, DateTime deadLine)
         {
             Id = Guid.NewGuid();
