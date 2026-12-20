@@ -11,16 +11,21 @@ namespace Menu.TelegramBot.Scenarios
 {
     internal class AddTaskScenario : IScenario
     {
-        private const string UserKey = "ToDoUser";
         private const string NameKey = "Name";
+        private const string UserKey = "ToDoUser";
+        private const string DeadlineKey = "Deadline";
+
         //Хранилище пользователей
         private IUserService _userService;
         //Хранилище задач
         private IToDoService _itemService;
-        public AddTaskScenario(IUserService userService, IToDoService itemServices)
+        private IToDoListService _listService;
+
+        public AddTaskScenario(IUserService userService, IToDoService itemServices, IToDoListService listService)
         {
             _itemService = itemServices ?? throw new ArgumentNullException(nameof(itemServices));
             _userService = userService ?? throw new ArgumentNullException(nameof(userService));
+            _listService = listService ?? throw new ArgumentNullException(nameof(listService));
         }
         //Проверяет, может ли текущий сценарий обрабатывать указанный тип сценария.
         //Используется для определения подходящего обработчика в системе сценариев.
@@ -30,7 +35,7 @@ namespace Menu.TelegramBot.Scenarios
         //Включает основную бизнес-логику
         public async Task<ScenarioResult> HandleMessageAsync(ITelegramBotClient botClient, ScenarioContext context, Update update, CancellationToken ct)
         {
-            if (update.Message is null)
+            if (update.Message is null && update.CallbackQuery is null)
             {
                 return ScenarioResult.Completed;
             }
@@ -39,43 +44,61 @@ namespace Menu.TelegramBot.Scenarios
                 //сценарий только начался, пользователь ещё ничего не вводил
                 case null:
                     {
+                        var message = update.Message;
+                        if (message is null)
+                        {
+                            return ScenarioResult.Transition;
+                        }
+
                         var user = await _userService.GetUser(context.UserId);
                         if (user is null)
                         {
-                            await botClient.SendMessage(update.Message.Chat, "Пользователь не найден. Начните с команды /start.");
+                            await botClient.SendMessage(message.Chat, "Пользователь не найден. Начните с команды /start.");
                             return ScenarioResult.Completed;
                         }
                         context.Data[UserKey] = user;
-                        await botClient.SendMessage(update.Message.Chat, "Введите название задачи:");
-
                         context.CurrentStep = "Name";
+
+                        await botClient.SendMessage(message.Chat, "Введите название задачи:");
 
                         return ScenarioResult.Transition;
                     }
                 //бот уже попросил название задачи и ждёт его
                 case "Name":
                     {
-                        var name = update.Message?.Text?.Trim();
+                        var message = update.Message;
+                        if (message is null)
+                        {
+                            return ScenarioResult.Transition;
+                        }
+
+                        var name = message?.Text?.Trim();
 
                         if (string.IsNullOrWhiteSpace(name))
                         {
-                            await botClient.SendMessage(update.Message.Chat, "Введите название задачи:");
+                            await botClient.SendMessage(message.Chat, "Введите название задачи:");
                             return ScenarioResult.Transition;
                         }
 
                         context.Data[NameKey] = name;
                         context.CurrentStep = "Deadline";
 
-                        await botClient.SendMessage(update.Message.Chat, "Введите дату дедлайна в формате dd.MM.yyyy:");
+                        await botClient.SendMessage(message.Chat, "Введите дату дедлайна в формате dd.MM.yyyy:");
 
                         return ScenarioResult.Transition;
                     }
                 case "Deadline":
                     {
-                        var text = update.Message?.Text?.Trim();
+                        var message = update.Message;
+                        if (message is null)
+                        {
+                            return ScenarioResult.Transition;
+                        }
+
+                        var text = message?.Text?.Trim();
                         if (!DateTime.TryParseExact(text, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadLine))
                         {
-                            await botClient.SendMessage(update.Message.Chat,"Неверный формат даты. Введите дату в формате dd.MM.yyyy:");
+                            await botClient.SendMessage(message.Chat,"Неверный формат даты. Введите дату в формате dd.MM.yyyy:");
 
                             return ScenarioResult.Transition;
                         }
@@ -89,7 +112,7 @@ namespace Menu.TelegramBot.Scenarios
                         }
 
                         await _itemService.Add(user, name, deadLine, list);
-                        await botClient.SendMessage(update.Message.Chat, $"Задача \"{name}\" добавлена. Дедлайн: {deadLine:dd.MM.yyyy}");
+                        await botClient.SendMessage(message.Chat, $"Задача \"{name}\" добавлена. Дедлайн: {deadLine:dd.MM.yyyy}");
 
                         return ScenarioResult.Completed;
                     }
@@ -98,5 +121,6 @@ namespace Menu.TelegramBot.Scenarios
 
             }
         }
+
     }
 }

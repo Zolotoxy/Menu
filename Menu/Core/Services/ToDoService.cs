@@ -31,7 +31,7 @@ namespace Menu.Core.Services
             return await _itemRepository.ExistsByName(userId, name);
         }
         //Добавить задачу
-        public async Task<ToDoItem> Add(ToDoUser user, string name, DateTime deadLine, ToDoList list)
+        public async Task<ToDoItem> Add(ToDoUser user, string name, DateTime deadLine, ToDoList? list)
         {
             //Проверка на установленное количество задач
             await IsMaxCountTasks(user);
@@ -45,7 +45,7 @@ namespace Menu.Core.Services
             }
             else
             {
-                var item = new ToDoItem(user, name, deadLine);
+                var item = new ToDoItem(user, name, deadLine, list);
                 await _itemRepository.Add(item);
                 return item;
             }
@@ -119,6 +119,16 @@ namespace Menu.Core.Services
 
             return await _itemRepository.Find(user.UserId,
                                         item => item.Name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public async Task<IReadOnlyList<ToDoItem>> GetByUserIdAndList(Guid userId, Guid? listId, CancellationToken ct)
+        {
+            var tasks = await _itemRepository.GetAllByUserId(userId);
+
+            var filtered = listId is null
+                ? tasks.Where(t => t.List is null)
+                : tasks.Where(t => t.List?.Id == listId.Value);
+            return filtered.ToList();
         }
     }
 }

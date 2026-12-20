@@ -30,5 +30,7 @@ namespace Menu.Core.Services
         Task<ToDoItem?> Get(Guid id);
         //Возвращает все задачи пользвателя котор начинаются на namePrefix
         Task<IReadOnlyList<ToDoItem>> Find(ToDoUser user, string namePrefix);
+        //Возвращает все задачи по UserId и List
+        Task<IReadOnlyList<ToDoItem>> GetByUserIdAndList(Guid userId, Guid? listId, CancellationToken ct);
     }
 }

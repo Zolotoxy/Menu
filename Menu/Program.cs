@@ -9,6 +9,7 @@ using Menu.TelegramBot;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types.Enums;
 using Menu.TelegramBot.Scenarios;
+using Menu.Core.Entities;
 
 namespace Menu
 {
@@ -43,14 +44,16 @@ namespace Menu
             //Репохитории
             var userRepository = new FileUserRepository(userFolder);
             var itemRepository = new FileToDoRepository(todoFolder);
+            var listRepository = new FileToDoListRepository(todoFolder);
             //Сервисы
             var userService = new UserService(userRepository);
             var itemService = new ToDoService(itemRepository);
             var reportService = new ToDoReportService(itemRepository);
+            var listService = new ToDoListService(listRepository);
             //Сценарии
             var scenarios = new IScenario[]
             {
-                new AddTaskScenario(userService, itemService)
+                new AddTaskScenario(userService, itemService, listService)
             };
             var contextRepository = new InMemoryScenarioContextRepository();
 

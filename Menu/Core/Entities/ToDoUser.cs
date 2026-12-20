@@ -7,7 +7,7 @@ namespace Menu.Core.Entities
     /// <summary>
     /// Регистрация пользователя
     /// </summary>
-    internal class ToDoUser
+    public class ToDoUser
     {
         public Guid UserId { get; set; }
         public string TelegramUserName {  get; set; }

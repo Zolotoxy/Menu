@@ -18,7 +18,7 @@ namespace Menu.Core.Entities
         public DateTime? StateChangedAt { get; set; }
         public DateTime DeadLine {  get; set; }
         public ToDoList? List { get; set; }
-        public ToDoItem(ToDoUser user, string name, DateTime deadLine)
+        public ToDoItem(ToDoUser user, string name, DateTime deadLine, ToDoList? list)
         {
             Id = Guid.NewGuid();
             CreatedAt = DateTime.UtcNow;
@@ -27,6 +27,7 @@ namespace Menu.Core.Entities
             User = user;
             Name = name;
             DeadLine = deadLine;
+            List = list;
         }
     }
 }
