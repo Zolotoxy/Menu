@@ -8,6 +8,7 @@ using Menu.Core.Services;
 using Menu.TelegramBot;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types.Enums;
+using Menu.TelegramBot.Scenarios;
 
 namespace Menu
 {
@@ -15,8 +16,6 @@ namespace Menu
     {
         static async Task Main(string[] args)
         {
-            
-
             //получение токена из переменных среды
             var token = Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN", EnvironmentVariableTarget.User);
             if (string.IsNullOrEmpty(token))
@@ -27,47 +26,37 @@ namespace Menu
 
             using var cts = new CancellationTokenSource();
 
-            //Список команд для нативного меню в телергамме
-            var commands = new[]
-            {
-                new BotCommand { Command = "start",    Description = "Авторизация" },
-                new BotCommand { Command = "help",     Description = "Список команд" },
-                new BotCommand { Command = "info",     Description = "О программе" },
-                new BotCommand { Command = "addtask",  Description = "Добавить задачу: /addtask Название" },
-                new BotCommand { Command = "showtasks", Description = "Активные задачи" },
-                new BotCommand { Command = "removetask", Description = "Удалить задачу по Id" },
-                new BotCommand { Command = "completetask", Description = "Завершить задачу по Id" },
-                new BotCommand { Command = "showalltasks", Description = "Все задачи" },
-                new BotCommand { Command = "report",   Description = "Статистика по задачам" },
-                new BotCommand { Command = "find",     Description = "Поиск задач по имени: /find Купить" },
-                new BotCommand { Command = "exit",     Description = "Выход" },
-            };
-
-            //var userRepository = new InMemoryUserRepository();
-             //var userRepository = new InMemoryUserRepository();
-           
-            string todoFolder = Path.Combine(AppContext.BaseDirectory, "data", "todos");
-            string userFolder = Path.Combine(AppContext.BaseDirectory, "data", "user");
-
-            var userRepository = new FileUserRepository(userFolder);
-            var itemRepository = new FileToDoRepository(todoFolder);
-
-            var userService = new UserService(userRepository);
-            var itemService = new ToDoService(itemRepository);
-            var reportService = new ToDoReportService(itemRepository);
-
-
             var botClient = new TelegramBotClient(new TelegramBotClientOptions(token));
             var receiverOptions = new ReceiverOptions
             {
                 AllowedUpdates = new[] { UpdateType.Message },
                 DropPendingUpdates = true
             };
-                
-            var handler = new UpdateHandler(userService, itemService, reportService, cts);
+            //Получение списка команд
+            var commands = GetCommand();
             //отображение списка меню в телеграмме
             await botClient.SetMyCommands(commands, cancellationToken: cts.Token);
 
+            //Формирование пути сохранения
+            string todoFolder = Path.Combine(AppContext.BaseDirectory, "data", "todos");
+            string userFolder = Path.Combine(AppContext.BaseDirectory, "data", "user");
+            //Репохитории
+            var userRepository = new FileUserRepository(userFolder);
+            var itemRepository = new FileToDoRepository(todoFolder);
+            //Сервисы
+            var userService = new UserService(userRepository);
+            var itemService = new ToDoService(itemRepository);
+            var reportService = new ToDoReportService(itemRepository);
+            //Сценарии
+            var scenarios = new IScenario[]
+            {
+                new AddTaskScenario(userService, itemService)
+            };
+            var contextRepository = new InMemoryScenarioContextRepository();
+
+            //Обработчик
+            var handler = new UpdateHandler(userService, itemService, reportService, scenarios, contextRepository, cts);
+            //запуск обработчика
             botClient.StartReceiving(handler, receiverOptions, cts.Token);
 
             try
@@ -110,6 +99,26 @@ namespace Menu
             {
                 cts.Cancel(); //Отменяем всё что работает
             }
+        }
+        //Список команд для нативного меню в телергамме
+        public static BotCommand[]? GetCommand()
+        {
+            var commands = new[]
+            {
+                new BotCommand { Command = "start",    Description = "Авторизация" },
+                new BotCommand { Command = "help",     Description = "Список команд" },
+                new BotCommand { Command = "info",     Description = "О программе" },
+                new BotCommand { Command = "addtask",  Description = "Добавить задачу" },
+                new BotCommand { Command = "showtasks", Description = "Активные задачи" },
+                new BotCommand { Command = "removetask", Description = "Удалить задачу по Id" },
+                new BotCommand { Command = "completetask", Description = "Завершить задачу по Id" },
+                new BotCommand { Command = "showalltasks", Description = "Все задачи" },
+                new BotCommand { Command = "report",   Description = "Статистика по задачам" },
+                new BotCommand { Command = "find",     Description = "Поиск задач по имени: /find Купить" },
+                new BotCommand { Command = "exit",     Description = "Выход" },
+                new BotCommand { Command = "cancel",     Description = "Остановить сценарий" },
+            };
+            return commands;
         }
     }
 }

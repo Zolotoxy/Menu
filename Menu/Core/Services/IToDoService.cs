@@ -21,7 +21,7 @@ namespace Menu.Core.Services
         //Возвращает ToDoItem для UserId со статусом Active
         Task<IReadOnlyList<ToDoItem>> GetActiveByUserId(Guid userId);
         //Добавить задачу
-        Task<ToDoItem> Add(ToDoUser user, string name);
+        Task<ToDoItem> Add(ToDoUser user, string name, DateTime deadline);
         //Отметить задачу "Выполнено"
         Task MarkCompleted(Guid id);
         //Удалить задачу

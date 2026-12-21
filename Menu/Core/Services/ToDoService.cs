@@ -31,15 +31,21 @@ namespace Menu.Core.Services
             return await _itemRepository.ExistsByName(userId, name);
         }
         //Добавить задачу
-        public async Task<ToDoItem> Add(ToDoUser user, string name)
+        public async Task<ToDoItem> Add(ToDoUser user, string name, DateTime deadLine)
         {
+            //Проверка на установленное количество задач
+            await IsMaxCountTasks(user);
+
+            //Проверка на установленную длинну задачи 
+            await IsMaxLenghtTask(name);
+
             if (await IsDublicate(user.UserId, name))
             {
                 throw new ArgumentException($"Задача \"{name}\" у пользователя с Id \"{user.UserId}\" существует.");
             }
             else
             {
-                var item = new ToDoItem(user, name);
+                var item = new ToDoItem(user, name, deadLine);
                 await _itemRepository.Add(item);
                 return item;
             }

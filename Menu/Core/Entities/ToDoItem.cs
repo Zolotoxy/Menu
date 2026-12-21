@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Text;
 
 namespace Menu.Core.Entities
@@ -15,7 +16,8 @@ namespace Menu.Core.Entities
         public DateTime CreatedAt { get; set; }
         public ToDoItemState State { get; set; }
         public DateTime? StateChangedAt { get; set; }
-        public ToDoItem(ToDoUser user, string name)
+        public DateTime DeadLine {  get; set; }
+        public ToDoItem(ToDoUser user, string name, DateTime deadLine)
         {
             Id = Guid.NewGuid();
             CreatedAt = DateTime.UtcNow;
@@ -23,6 +25,7 @@ namespace Menu.Core.Entities
 
             User = user;
             Name = name;
+            DeadLine = deadLine;
         }
     }
 }
