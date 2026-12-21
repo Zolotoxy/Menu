@@ -1,5 +1,6 @@
 ﻿using Menu.Core.Entities;
 using Menu.Core.Services;
+using Menu.TelegramBot.Dto;
 using Menu.TelegramBot.Scenarios;
 using System;
 using System.Collections.Generic;
@@ -27,6 +28,7 @@ namespace Menu.TelegramBot
         //Хранилище задач
         private IToDoService _itemService;
         //
+        private IToDoListService _listService;
         private readonly CancellationTokenSource _cts;
         //Статистика пользователя по задачам
         private IToDoReportService _reportService;
@@ -38,12 +40,13 @@ namespace Menu.TelegramBot
         private IScenarioContextRepository _contextRepository;
 
         //Конструктор
-        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService,
+        public UpdateHandler(IUserService userService, IToDoService itemService, IToDoReportService reportService, IToDoListService listService,
                             IEnumerable<IScenario> scenarios, IScenarioContextRepository contextRepository, CancellationTokenSource cts)
         {
             _userService = userService;
             _itemService = itemService;
             _reportService = reportService;
+            _listService = listService;
             _cts = cts;
             _scenarios = scenarios;
             _contextRepository = contextRepository;
@@ -144,9 +147,9 @@ namespace Menu.TelegramBot
                     await ExecuteAddtaskCommand(botClient, update, ct);
                     return;
                 //показать задачи из списка
-                case "/showtasks":
+                case "/show":
 
-                    await ExecuteShowActiveTasks(botClient, update);
+                    await ExecuteShowCommand(botClient, update, ct);
                     break;
                 //удалить задачу из списка
                 case "/removetask":
@@ -157,11 +160,6 @@ namespace Menu.TelegramBot
                 case "/completetask":
 
                     await ExecuteCompletetaskCommand(botClient, update);
-                    break;
-                //Показать все задачи с любым статусом
-                case "/showalltasks":
-
-                    await ExecuteShowAllTasksCommand(botClient, update);
                     break;
                 //Статистика по задачам
                 case "/report":
@@ -274,10 +272,9 @@ namespace Menu.TelegramBot
                               "/help: Отображает краткую справочную информацию о том, как пользоваться программой.\n" +
                               "/info: Предоставляет информацию о версии программы и дате её создания.\n" +
                               "/addtask \"Название задачи\": Команда доступна после авторизации. Запускает сценарий добавления задачи.\n" +
-                              "/showtasks: Команда доступна после авторизации. Показать задачи в списоке у которых статус \"Актив\".\n" +
+                              "/show: Команда доступна после авторизации. Показать задачи в списоке у которых статус \"Актив\".\n" +
                               "/removetask \"Id задачи\": Команда доступна после авторизации. Удалить задачу в списоке.\n" +
                               "/completetask \"Id задачи\": Команда доступна после авторизации. Переводит задачу в статус \"Выполнено\".\n" +
-                              "/showalltasks: Команда доступна после авторизации. Показывает задачи с любым статусом.\n" +
                               "/report: Команда доступна после авторизации. Показывает статистику по задачам.\n" +
                               "/find \"Имя\": Команда доступна после авторизации. Показывает все задачи по предикату или имени.\n" +
                               "/cancel: Отменяет текущий сценарий.\n" +
@@ -290,7 +287,7 @@ namespace Menu.TelegramBot
         {
             var user = await _userService.GetUser(update.Message.From.Id);
             var name = user?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.6.2; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.6.3; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
@@ -366,31 +363,57 @@ namespace Menu.TelegramBot
         /// <summary>
         /// Отображение задач со статусом "Актив"
         /// </summary>
-        public async Task ExecuteShowActiveTasks(ITelegramBotClient botClient, Update update)
+        public async Task ExecuteShowCommand(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
+            var message = update.Message;
+            if (message?.From is null)
+            {
+                return;
+            }
+
             var user = await _userService.GetUser(update.Message.From.Id);
             //Проверка пользователя
-            if (user is not null)
+            if (user is null)
             {
-                var tasks = await _itemService.GetActiveByUserId(user.UserId);
-                if (tasks.Any())
-                {
-                    var j = 1;
-                    foreach (var t in tasks)
-                    {
-                        await botClient.SendMessage(update.Message?.Chat, $"{j}. {t.Name} - {t.CreatedAt} - '{t.Id}'");
-                        j++;
-                    }
-                }
-                else
-                {
-                    await botClient.SendMessage(update.Message?.Chat, "Ваш список задач пуст! Добавте задачи.");
-                }
+                await botClient.SendMessage(message.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова", cancellationToken: ct);
+                return;
             }
-            else
+
+            var lists = await _listService.GetUserLists(user.UserId, ct);
+
+            var rows = new List<InlineKeyboardButton[]>
             {
-                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
+                new[]
+                {
+                    InlineKeyboardButton.WithCallbackData(
+                        "📌Без списка",
+                        new ToDoListCallbackDto
+                        {
+                            Action = "show",
+                            ToDoListId = null
+                        }.ToString())
+                }
+            };
+            foreach (var list in lists)
+            {
+                rows.Add(new[]
+                {
+                    InlineKeyboardButton.WithCallbackData(
+                        list.Name,
+                        new ToDoListCallbackDto
+                        {
+                            Action = "show",
+                            ToDoListId = list.Id
+                        }.ToString())
+                });
             }
+            rows.Add(new[]
+            {
+                InlineKeyboardButton.WithCallbackData("🆕Добавить", "addlist"),
+                InlineKeyboardButton.WithCallbackData("❌Удалить", "deletelist")
+            });
+
+            await botClient.SendMessage(message.Chat, "Выберите список", replyMarkup: new InlineKeyboardMarkup(rows), cancellationToken: ct);
         }
         /// <summary>
         /// Найти задачу по ID
@@ -418,36 +441,6 @@ namespace Menu.TelegramBot
                 else
                 {
                     await botClient.SendMessage(update.Message?.Chat, "Вы не ввели Id задачи. Повторите снова.");
-                }
-            }
-            else
-            {
-                await botClient.SendMessage(update.Message?.Chat, "Вы не авторизовались, выполните сначала команду /start и повторите снова");
-            }
-
-        }
-        /// <summary>
-        /// Показать все задачи с любым статусом
-        /// </summary>
-        public async Task ExecuteShowAllTasksCommand(ITelegramBotClient botClient, Update update)
-        {
-            var user = await _userService.GetUser(update.Message.From.Id);
-            //Проверка пользователя
-            if (user is not null)
-            {
-                var tasks = await _itemService.GetAllByUserId(user.UserId);
-                if (tasks.Any())
-                {
-                    var j = 1;
-                    foreach (var t in tasks)
-                    {
-                        await botClient.SendMessage(update.Message?.Chat, $"{j}. ({t.State}) {t.Name} - {t.CreatedAt} - '{t.Id}'");
-                        j++;
-                    }
-                }
-                else
-                {
-                    await botClient.SendMessage(update.Message?.Chat, "Ваш список задач пуст! Добавте задачи.");
                 }
             }
             else

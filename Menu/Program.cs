@@ -41,10 +41,11 @@ namespace Menu
             //Формирование пути сохранения
             string todoFolder = Path.Combine(AppContext.BaseDirectory, "data", "todos");
             string userFolder = Path.Combine(AppContext.BaseDirectory, "data", "user");
+            string listFolder = Path.Combine(AppContext.BaseDirectory , "data", "lists");
             //Репохитории
             var userRepository = new FileUserRepository(userFolder);
             var itemRepository = new FileToDoRepository(todoFolder);
-            var listRepository = new FileToDoListRepository(todoFolder);
+            var listRepository = new FileToDoListRepository(listFolder);
             //Сервисы
             var userService = new UserService(userRepository);
             var itemService = new ToDoService(itemRepository);
@@ -58,7 +59,7 @@ namespace Menu
             var contextRepository = new InMemoryScenarioContextRepository();
 
             //Обработчик
-            var handler = new UpdateHandler(userService, itemService, reportService, scenarios, contextRepository, cts);
+            var handler = new UpdateHandler(userService, itemService, reportService, listService, scenarios, contextRepository, cts);
             //запуск обработчика
             botClient.StartReceiving(handler, receiverOptions, cts.Token);
 
@@ -112,10 +113,9 @@ namespace Menu
                 new BotCommand { Command = "help",     Description = "Список команд" },
                 new BotCommand { Command = "info",     Description = "О программе" },
                 new BotCommand { Command = "addtask",  Description = "Добавить задачу" },
-                new BotCommand { Command = "showtasks", Description = "Активные задачи" },
+                new BotCommand { Command = "show", Description = "Активные задачи" },
                 new BotCommand { Command = "removetask", Description = "Удалить задачу по Id" },
                 new BotCommand { Command = "completetask", Description = "Завершить задачу по Id" },
-                new BotCommand { Command = "showalltasks", Description = "Все задачи" },
                 new BotCommand { Command = "report",   Description = "Статистика по задачам" },
                 new BotCommand { Command = "find",     Description = "Поиск задач по имени: /find Купить" },
                 new BotCommand { Command = "exit",     Description = "Выход" },
