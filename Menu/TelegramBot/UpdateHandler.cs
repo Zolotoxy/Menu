@@ -22,7 +22,7 @@ namespace Menu.TelegramBot
         //отображение команд без авторизации
         const string NOT_NAME = "Введите пожалуйста команду из списка ниже: \n/start\n/help\n/info\n/exit\n";
         //отображение команд после авторизации
-        const string IS_NAME = "введите пожалуйста команду из списка ниже: \n/start\n/help\n/info\n/exit\n/addtask\n/showtasks\n/removetask\n/completetask\n/showalltasks\n/report\n/find";
+        const string IS_NAME = "введите пожалуйста команду из списка ниже: \n/start\n/help\n/info\n/exit\n/addtask\n/show\n/removetask\n/completetask\n/report\n/find";
         //Хранилище пользователей
         private IUserService _userService;
         //Хранилище задач
@@ -53,9 +53,109 @@ namespace Menu.TelegramBot
         }
         public async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
-            await botClient.SendMessage(update.Message?.Chat, $"Получил '{update.Message?.Text}'");
+            await (update switch
+            {
+                { Message: { } message } => OnMessage(botClient, update, message, ct),
+                { CallbackQuery: { } callbackQuery } => OnCallbackQuery(botClient, update, callbackQuery, ct),
+                _ => OnUnknown(update)
+            });
+        }
 
-            var message = update.Message;
+        private Task OnUnknown(Update update)
+        {
+            return Task.CompletedTask;
+        }
+
+        private async Task OnCallbackQuery(ITelegramBotClient botClient, Update update, CallbackQuery callbackQuery, CancellationToken ct)
+        {
+            if(string.IsNullOrWhiteSpace(callbackQuery.Data))
+            {
+                //здесь нужен, чтобы у пользователя перестал крутиться индикатор загрузки на кнопке.
+                await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: ct);
+                return;
+            }
+            //проверка пользователя
+            var user = await _userService.GetUser(callbackQuery.From.Id);
+
+            if (user is null)
+            {
+                await botClient.AnswerCallbackQuery(callbackQuery.Id, "Сначала выполните команду /start", cancellationToken: ct);
+                return;
+            }
+            // Если у пользователя запущен сценарий — передаём CallbackQuery в него
+            var context = await _contextRepository.GetContext(callbackQuery.From.Id, ct);
+
+            if (context is not null)
+            {
+                await ProcessScenario(botClient, context, update, ct);
+                return;
+            }
+            var dto = CallbackDto.FromString(callbackQuery.Data);
+
+            switch (dto.Action)
+            {
+                case "show":
+                    await ShowTasksByListAsync(botClient, callbackQuery, user, ct);
+                    break;
+
+                case "addlist":
+                case "deletelist":
+                    // TODO: добавим вместе со сценариями добавления/удаления списка
+                    break;
+            }
+
+            await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: ct);
+        }
+
+        private async Task ShowTasksByListAsync(ITelegramBotClient botClient, CallbackQuery callbackQuery, ToDoUser user, CancellationToken ct)
+        {
+            var chat = callbackQuery.Message?.Chat;
+            if (chat is null)
+            {
+                return;
+            }
+
+            var dto = ToDoListCallbackDto.FromString(callbackQuery.Data!);
+
+            var tasks = await _itemService.GetByUserIdAndList(
+                user.UserId,
+                dto.ToDoListId,
+                ct);
+
+            var activeTasks = tasks
+                .Where(t => t.State == ToDoItemState.Active)
+                .ToList();
+
+            if (activeTasks.Count == 0)
+            {
+                await botClient.SendMessage(
+                    chat,
+                    "Активных задач нет",
+                    cancellationToken: ct);
+                return;
+            }
+
+            await botClient.SendMessage(
+                chat,
+                "Список активных задач:",
+                cancellationToken: ct);
+
+            var j = 1;
+
+            foreach (var task in activeTasks)
+            {
+                await botClient.SendMessage(
+                    chat,
+                    $"{j}. {task.Name} - {task.CreatedAt} - '{task.Id}'",
+                    cancellationToken: ct);
+
+                j++;
+            }
+        }
+
+        private async Task OnMessage(ITelegramBotClient botClient, Update update, Message message, CancellationToken ct)
+        {
+
             if (message is null || message.From is null)
             {
                 return;
@@ -82,7 +182,7 @@ namespace Menu.TelegramBot
                 if (context is not null)
                 {
                     //Если зашли в сценарий отслеживаем команду cancel
-                    var command = text.Split("", 2)[0];
+                    var command = text.Split(" ", 2)[0];
                     if (command.Equals("/cancel", StringComparison.OrdinalIgnoreCase))
                     {
                         await ExecuteCancelTasksCommand(botClient, update, ct);
@@ -107,7 +207,6 @@ namespace Menu.TelegramBot
             {
                 await botClient.SendMessage(update.Message?.Chat, ex.Message);
             }
-
         }
 
         /// <summary>
@@ -144,7 +243,7 @@ namespace Menu.TelegramBot
                 //добавить задачи в список
                 case "/addtask":
 
-                    await ExecuteAddtaskCommand(botClient, update, ct);
+                    await ExecuteAddTaskCommand(botClient, update, ct);
                     return;
                 //показать задачи из списка
                 case "/show":
@@ -212,7 +311,7 @@ namespace Menu.TelegramBot
                 keyboard = new ReplyKeyboardMarkup( new[]
                 {
                     new KeyboardButton[] {"/addtask"},
-                    new KeyboardButton[] {"/showalltasks", "/showtasks", "/report"}
+                    new KeyboardButton[] {"/show", "/report"}
                 })
                 {
                     ResizeKeyboard = true
@@ -255,7 +354,10 @@ namespace Menu.TelegramBot
         public async Task ExecuteStartCommand(ITelegramBotClient botClient, Update update)
         {
             var user = await _userService.GetUser(update.Message.From.Id);
-
+            if (user is null)
+            {
+                user = await _userService.RegisterUser(update.Message.From.Id, update.Message.From.Username);
+            }
             await botClient.SendMessage(update.Message?.Chat, $"\nДобро пожаловать {user.TelegramUserName} !\nУважаемый  {user.TelegramUserName} ," + IS_NAME);
 
         }
@@ -271,8 +373,8 @@ namespace Menu.TelegramBot
                               "/start: Авторизация, ввод имени пользователя.\n" +
                               "/help: Отображает краткую справочную информацию о том, как пользоваться программой.\n" +
                               "/info: Предоставляет информацию о версии программы и дате её создания.\n" +
-                              "/addtask \"Название задачи\": Команда доступна после авторизации. Запускает сценарий добавления задачи.\n" +
-                              "/show: Команда доступна после авторизации. Показать задачи в списоке у которых статус \"Актив\".\n" +
+                              "/addtask: Запускает сценарий добавления задачи.\n" +
+                              "/show: Показать задачи в списоке у которых статус \"Актив\".\n" +
                               "/removetask \"Id задачи\": Команда доступна после авторизации. Удалить задачу в списоке.\n" +
                               "/completetask \"Id задачи\": Команда доступна после авторизации. Переводит задачу в статус \"Выполнено\".\n" +
                               "/report: Команда доступна после авторизации. Показывает статистику по задачам.\n" +
@@ -287,12 +389,12 @@ namespace Menu.TelegramBot
         {
             var user = await _userService.GetUser(update.Message.From.Id);
             var name = user?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.6.3; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.6.4; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
         /// </summary>
-        public async Task ExecuteAddtaskCommand(ITelegramBotClient botClient, Update update, CancellationToken ct)
+        public async Task ExecuteAddTaskCommand(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
             var message = update.Message;
             if (message?.From is null)

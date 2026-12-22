@@ -30,7 +30,12 @@ namespace Menu
             var botClient = new TelegramBotClient(new TelegramBotClientOptions(token));
             var receiverOptions = new ReceiverOptions
             {
-                AllowedUpdates = new[] { UpdateType.Message },
+                AllowedUpdates = new[]
+                {
+                    UpdateType.Message,
+                    UpdateType.CallbackQuery
+
+                },
                 DropPendingUpdates = true
             };
             //Получение списка команд
