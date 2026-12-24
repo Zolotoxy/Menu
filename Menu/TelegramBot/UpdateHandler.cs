@@ -53,24 +53,28 @@ namespace Menu.TelegramBot
         }
         public async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
+            //Выбирает метод в зависимости от того что пришло с Telegram (сообщение или нажатие кнопки на клавиатуре inline) или метод по умолчанию
             await (update switch
             {
                 { Message: { } message } => OnMessage(botClient, update, message, ct),
                 { CallbackQuery: { } callbackQuery } => OnCallbackQuery(botClient, update, callbackQuery, ct),
+                //метод по умолчанию
                 _ => OnUnknown(update)
             });
         }
-
+        //метод по умолчанию
         private Task OnUnknown(Update update)
         {
             return Task.CompletedTask;
         }
-
+        /// <summary>
+        /// Обработка нажития кнопок клавиатуры inline
+        /// </summary>
         private async Task OnCallbackQuery(ITelegramBotClient botClient, Update update, CallbackQuery callbackQuery, CancellationToken ct)
         {
             if(string.IsNullOrWhiteSpace(callbackQuery.Data))
             {
-                //здесь нужен, чтобы у пользователя перестал крутиться индикатор загрузки на кнопке.
+                //нажатие кнопки обработано, и перестаёт крутиться индикатор загрузки на кнопке.
                 await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: ct);
                 return;
             }
@@ -79,6 +83,7 @@ namespace Menu.TelegramBot
 
             if (user is null)
             {
+                //нажатие кнопки обработано, и вывод текста
                 await botClient.AnswerCallbackQuery(callbackQuery.Id, "Сначала выполните команду /start", cancellationToken: ct);
                 return;
             }
@@ -104,9 +109,12 @@ namespace Menu.TelegramBot
                     break;
             }
 
+            //нажатие кнопки обработано, и перестаёт крутиться индикатор загрузки на кнопке.
             await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: ct);
         }
-
+        /// <summary>
+        /// Обработка команды Show кнопки клавиатуры inline
+        /// </summary>
         private async Task ShowTasksByListAsync(ITelegramBotClient botClient, CallbackQuery callbackQuery, ToDoUser user, CancellationToken ct)
         {
             var chat = callbackQuery.Message?.Chat;
@@ -152,7 +160,9 @@ namespace Menu.TelegramBot
                 j++;
             }
         }
-
+        /// <summary>
+        /// Обработка сообщения пришедшего с Telegram
+        /// </summary>
         private async Task OnMessage(ITelegramBotClient botClient, Update update, Message message, CancellationToken ct)
         {
 
@@ -208,7 +218,6 @@ namespace Menu.TelegramBot
                 await botClient.SendMessage(update.Message?.Chat, ex.Message);
             }
         }
-
         /// <summary>
         /// Обработка комманд
         /// </summary>
@@ -290,6 +299,9 @@ namespace Menu.TelegramBot
             await botClient.SendMessage(update.Message?.Chat, "Для дальнейшей работы введите команду.");
 
         }
+        /// <summary>
+        /// Отображение главной клавиатуры
+        /// </summary>
         private async Task SendMainKeyboardAsync(ITelegramBotClient botClient, Message message, long userId, CancellationToken ct)
         {
             var user = await _userService.GetUser(userId);
@@ -323,6 +335,9 @@ namespace Menu.TelegramBot
                 cancellationToken: ct
                 );
         }
+        /// <summary>
+        /// Отображение клавиатуры "Cancel" в ходе выполнения сценария
+        /// </summary>
         private async Task SendCancelKeyboardAsync(ITelegramBotClient botClient, Message message, CancellationToken ct)
         {
             var keyboard = new ReplyKeyboardMarkup(new[]
@@ -487,26 +502,22 @@ namespace Menu.TelegramBot
             {
                 new[]
                 {
-                    InlineKeyboardButton.WithCallbackData(
-                        "📌Без списка",
-                        new ToDoListCallbackDto
-                        {
-                            Action = "show",
-                            ToDoListId = null
-                        }.ToString())
+                    InlineKeyboardButton.WithCallbackData("📌Без списка", new ToDoListCallbackDto
+                                                                                {
+                                                                                    Action = "show",
+                                                                                    ToDoListId = null
+                                                                                }.ToString())
                 }
             };
             foreach (var list in lists)
             {
                 rows.Add(new[]
                 {
-                    InlineKeyboardButton.WithCallbackData(
-                        list.Name,
-                        new ToDoListCallbackDto
-                        {
-                            Action = "show",
-                            ToDoListId = list.Id
-                        }.ToString())
+                    InlineKeyboardButton.WithCallbackData(list.Name, new ToDoListCallbackDto
+                                                                            {
+                                                                                Action = "show",
+                                                                                ToDoListId = list.Id
+                                                                            }.ToString())
                 });
             }
             rows.Add(new[]
@@ -606,6 +617,9 @@ namespace Menu.TelegramBot
             }
 
         }
+        /// <summary>
+        /// Обработка команды "Cancel" в ходе выполнения сценария
+        /// </summary>
         public async Task ExecuteCancelTasksCommand(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
             var message = update.Message;
@@ -633,12 +647,17 @@ namespace Menu.TelegramBot
             Console.WriteLine($"HandleError: {exception})");
             return Task.CompletedTask;
         }
-        //Проверить сценарий
+        /// <summary>
+        ///Получить текущий сценарий
+        /// </summary>
         private IScenario GetScenario(ScenarioType scenario)
         {
             var result = _scenarios.FirstOrDefault(s => s.CanHandle(scenario));
             return result ?? throw new InvalidOperationException($"Сценарий {scenario} не найден.");
         }
+        /// <summary>
+        ///Запуск обработки текущего сценария
+        /// </summary>
         private async Task ProcessScenario(ITelegramBotClient botClient, ScenarioContext context, Update update, CancellationToken ct)
         {
             var scenario = GetScenario(context.CurrentScenario);

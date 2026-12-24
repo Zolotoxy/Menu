@@ -13,6 +13,6 @@ namespace Menu.TelegramBot.Scenarios
         bool CanHandle(ScenarioType scenario);
         //Обрабатывает входящее сообщение от пользователя в рамках текущего сценария.
         //Включает основную бизнес-логику
-        Task<ScenarioResult> HandleMessageAsync(ITelegramBotClient bot, ScenarioContext context, Update update, CancellationToken ct);
+        Task<ScenarioResult> HandleMessageAsync(ITelegramBotClient botClient, ScenarioContext context, Update update, CancellationToken ct);
     }
 }

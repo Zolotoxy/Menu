@@ -1,10 +1,10 @@
 ﻿using Menu.Core.DataAccess;
-using Menu.Core.Services;
+using Menu.Core.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Menu.Core.Entities
+namespace Menu.Core.Services
 {
     public class ToDoListService : IToDoListService
     {
