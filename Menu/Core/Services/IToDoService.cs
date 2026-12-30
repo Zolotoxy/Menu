@@ -8,7 +8,7 @@ namespace Menu.Core.Services
     /// <summary>
     /// Интерфейс работы с задачами
     /// </summary>
-    internal interface IToDoService
+    public interface IToDoService
     {
         //Проверка на одинаковые задачи у пользователя
         Task<bool> IsDublicate (Guid userId, string name);

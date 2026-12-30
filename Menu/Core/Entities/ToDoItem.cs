@@ -8,7 +8,7 @@ namespace Menu.Core.Entities
     /// <summary>
     /// Регистрация задачи
     /// </summary>
-    internal class ToDoItem
+    public class ToDoItem
     {
         public Guid Id { get; set; }
         public ToDoUser User { get; set; }

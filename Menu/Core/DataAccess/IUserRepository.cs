@@ -6,7 +6,7 @@ using System.Text;
 namespace Menu.Core.DataAccess
 {
     //Интерфейс работы с хранилицем
-    internal interface IUserRepository
+    public interface IUserRepository
     {
         //Поиск и возврат пользователя по userId
         Task<ToDoUser?> GetUser(Guid userId);

@@ -8,7 +8,7 @@ namespace Menu.Core.Services
     /// <summary>
     /// Интерфейс хранилища пользователей
     /// </summary>
-    internal interface IUserService
+    public interface IUserService
     {
         //регистрация пользователя
         Task<ToDoUser> RegisterUser(long telegramUserId, string? telegramUserName);

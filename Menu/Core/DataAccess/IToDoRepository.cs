@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Menu.Core.DataAccess
 {
-    internal interface IToDoRepository
+    public interface IToDoRepository
     {
         //Возвращает все задачи ToDoItem для UserId
         public Task<IReadOnlyList<ToDoItem>> GetAllByUserId(Guid userId);

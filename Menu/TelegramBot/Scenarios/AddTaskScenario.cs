@@ -1,11 +1,13 @@
 ﻿using Menu.Core.Entities;
 using Menu.Core.Services;
+using Menu.TelegramBot.Dto;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Telegram.Bot;
 using Telegram.Bot.Types;
+using Telegram.Bot.Types.ReplyMarkups;
 
 namespace Menu.TelegramBot.Scenarios
 {
@@ -47,7 +49,7 @@ namespace Menu.TelegramBot.Scenarios
                         var message = update.Message;
                         if (message is null)
                         {
-                            return ScenarioResult.Transition;
+                            return ScenarioResult.Completed;
                         }
 
                         var user = await _userService.GetUser(context.UserId);
@@ -76,14 +78,14 @@ namespace Menu.TelegramBot.Scenarios
 
                         if (string.IsNullOrWhiteSpace(name))
                         {
-                            await botClient.SendMessage(message.Chat, "Введите название задачи:");
+                            await botClient.SendMessage(message?.Chat, "Введите название задачи:");
                             return ScenarioResult.Transition;
                         }
 
                         context.Data[NameKey] = name;
                         context.CurrentStep = "Deadline";
 
-                        await botClient.SendMessage(message.Chat, "Введите дату дедлайна в формате dd.MM.yyyy:");
+                        await botClient.SendMessage(message?.Chat, "Введите дату дедлайна в формате dd.MM.yyyy:");
 
                         return ScenarioResult.Transition;
                     }
@@ -98,7 +100,7 @@ namespace Menu.TelegramBot.Scenarios
                         var text = message?.Text?.Trim();
                         if (!DateTime.TryParseExact(text, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadLine))
                         {
-                            await botClient.SendMessage(message.Chat,"Неверный формат даты. Введите дату в формате dd.MM.yyyy:");
+                            await botClient.SendMessage(message?.Chat,"Неверный формат даты. Введите дату в формате dd.MM.yyyy:");
 
                             return ScenarioResult.Transition;
                         }
@@ -106,13 +108,101 @@ namespace Menu.TelegramBot.Scenarios
                         if (!context.Data.TryGetValue(UserKey, out var userObj) || userObj is not ToDoUser user ||
                             !context.Data.TryGetValue(NameKey, out var nameObj) || nameObj is not string name)
                         {
-                            await botClient.SendMessage(update.Message.Chat, "Не удалось восстановить данные задачи. Начните заново: /addtask");
+                            await botClient.SendMessage(message?.Chat, "Не удалось восстановить данные задачи. Начните заново: /addtask");
 
                             return ScenarioResult.Completed;
                         }
                         //list
-                        await _itemService.Add(user, name, deadLine, null);
-                        await botClient.SendMessage(message.Chat, $"Задача \"{name}\" добавлена. Дедлайн: {deadLine:dd.MM.yyyy}");
+                        //await _itemService.Add(user, name, deadLine, null);
+                        //await botClient.SendMessage(message?.Chat, $"Задача \"{name}\" добавлена. Дедлайн: {deadLine:dd.MM.yyyy}");
+
+                        context.Data[DeadlineKey] = deadLine;
+
+                        var lists = await _listService.GetUserLists(user.UserId, ct);
+
+                        var rows = new List<InlineKeyboardButton[]>
+                        {
+                            new[]
+                            {
+                                InlineKeyboardButton.WithCallbackData(
+                                    "📌Без списка",
+                                    new ToDoListCallbackDto
+                                    {
+                                        Action = "list",
+                                        ToDoListId = null
+                                    }.ToString())
+                            }
+                        };
+
+                        foreach (var list in lists)
+                        {
+                            rows.Add(new[]
+                            {
+                                InlineKeyboardButton.WithCallbackData(
+                                    list.Name,
+                                    new ToDoListCallbackDto
+                                    {
+                                        Action = "list",
+                                        ToDoListId = list.Id
+                                    }.ToString())
+                            });
+                        }
+                        context.CurrentStep = "List";
+
+                        await botClient.SendMessage(message.Chat, "Выберите список:", replyMarkup: new InlineKeyboardMarkup(rows), cancellationToken: ct);
+
+                        return ScenarioResult.Transition;
+                    }
+                case "List":
+                    {
+                        var callback = update.CallbackQuery;
+
+                        if (callback?.Data is null ||  callback.Message?.Chat is not { } chat)
+                        {
+                            return ScenarioResult.Transition;
+                        }
+
+                        var dto = ToDoListCallbackDto.FromString(callback.Data);
+
+                        if (dto.Action != "list")
+                        {
+                            await botClient.AnswerCallbackQuery(callback.Id, cancellationToken: ct);
+                            return ScenarioResult.Transition;
+                        }
+
+                        if (!context.Data.TryGetValue(UserKey, out var userObj) || userObj is not ToDoUser user ||
+                            !context.Data.TryGetValue(NameKey, out var nameObj) || nameObj is not string name ||
+                            !context.Data.TryGetValue(DeadlineKey, out var deadlineObj) || deadlineObj is not DateTime deadline)
+                        {
+                            await botClient.SendMessage(chat, "Не удалось восстановить данные задачи. Начните заново: /addtask", cancellationToken: ct);
+
+                            await botClient.AnswerCallbackQuery(callback.Id, cancellationToken: ct);
+                            return ScenarioResult.Completed;
+                        }
+
+                        ToDoList? list = null;
+
+                        if (dto.ToDoListId is Guid listId)
+                        {
+                            list = await _listService.Get(listId, ct);
+
+                            if (list is null || list.User?.UserId != user.UserId)
+                            {
+                                await botClient.SendMessage(chat, "Список не найден. Начните заново: /addtask", cancellationToken: ct);
+
+                                await botClient.AnswerCallbackQuery(callback.Id, cancellationToken: ct);
+                                return ScenarioResult.Completed;
+                            }
+                        }
+
+                        await _itemService.Add(user, name, deadline, list);
+
+                        var successText = list is null
+                            ? $"Задача \"{name}\" успешно добавлена!"
+                            : $"Задача \"{name}\" успешно добавлена в список {list.Name}!";
+
+                        await botClient.SendMessage(chat, successText, cancellationToken: ct);
+                        await botClient.AnswerCallbackQuery(callback.Id, cancellationToken: ct);
 
                         return ScenarioResult.Completed;
                     }

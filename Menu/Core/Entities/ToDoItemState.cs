@@ -7,7 +7,7 @@ namespace Menu.Core.Entities
     /// <summary>
     /// Статус задачи
     /// </summary>
-    internal enum ToDoItemState
+    public enum ToDoItemState
     {
         Active,
         Completed

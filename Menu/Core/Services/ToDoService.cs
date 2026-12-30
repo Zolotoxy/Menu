@@ -7,7 +7,7 @@ using System.Text;
 
 namespace Menu.Core.Services
 {
-    internal class ToDoService : IToDoService
+    public class ToDoService : IToDoService
     {
         //максимальное количество задач
         public const int MAX_TASKS = 100;

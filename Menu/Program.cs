@@ -59,7 +59,9 @@ namespace Menu
             //Сценарии
             var scenarios = new IScenario[]
             {
-                new AddTaskScenario(userService, itemService, listService)
+                new AddTaskScenario(userService, itemService, listService),
+                new AddListScenario(userService, listService),
+                new DeleteListScenario(userService, listService, itemService)
             };
             var contextRepository = new InMemoryScenarioContextRepository();
 
@@ -114,17 +116,17 @@ namespace Menu
         {
             var commands = new[]
             {
-                new BotCommand { Command = "start",    Description = "Авторизация" },
-                new BotCommand { Command = "help",     Description = "Список команд" },
-                new BotCommand { Command = "info",     Description = "О программе" },
-                new BotCommand { Command = "addtask",  Description = "Добавить задачу" },
-                new BotCommand { Command = "show", Description = "Активные задачи" },
+                new BotCommand { Command = "start", Description = "Авторизация" },
+                new BotCommand { Command = "help", Description = "Список команд" },
+                new BotCommand { Command = "info", Description = "О программе" },
+                new BotCommand { Command = "addtask", Description = "Добавить задачу" },
+                new BotCommand { Command = "show", Description = "Активные задачи по спискам" },
                 new BotCommand { Command = "removetask", Description = "Удалить задачу по Id" },
                 new BotCommand { Command = "completetask", Description = "Завершить задачу по Id" },
-                new BotCommand { Command = "report",   Description = "Статистика по задачам" },
-                new BotCommand { Command = "find",     Description = "Поиск задач по имени: /find Купить" },
-                new BotCommand { Command = "exit",     Description = "Выход" },
-                new BotCommand { Command = "cancel",     Description = "Остановить сценарий" },
+                new BotCommand { Command = "report", Description = "Статистика по задачам" },
+                new BotCommand { Command = "find", Description = "Поиск задач по имени: /find Купить" },
+                new BotCommand { Command = "exit", Description = "Выход" },
+                new BotCommand { Command = "cancel", Description = "Остановить сценарий" }
             };
             return commands;
         }

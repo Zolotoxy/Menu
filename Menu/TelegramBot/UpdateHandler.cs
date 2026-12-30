@@ -47,9 +47,9 @@ namespace Menu.TelegramBot
             _itemService = itemService;
             _reportService = reportService;
             _listService = listService;
-            _cts = cts;
             _scenarios = scenarios;
             _contextRepository = contextRepository;
+            _cts = cts;
         }
         public async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
@@ -72,7 +72,8 @@ namespace Menu.TelegramBot
         /// </summary>
         private async Task OnCallbackQuery(ITelegramBotClient botClient, Update update, CallbackQuery callbackQuery, CancellationToken ct)
         {
-            if(string.IsNullOrWhiteSpace(callbackQuery.Data))
+
+            if (string.IsNullOrWhiteSpace(callbackQuery.Data))
             {
                 //нажатие кнопки обработано, и перестаёт крутиться индикатор загрузки на кнопке.
                 await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: ct);
@@ -92,7 +93,18 @@ namespace Menu.TelegramBot
 
             if (context is not null)
             {
+                var chat = callbackQuery.Message?.Chat;
+
                 await ProcessScenario(botClient, context, update, ct);
+
+                var currentContext = await _contextRepository.GetContext(callbackQuery.From.Id, ct);
+
+                if (currentContext is null && chat is not null)
+                {
+                    //Сценарий завершился - возвращаем обычу клавиатуру
+                    await SendMainKeyboardAsync(botClient, chat, callbackQuery.From.Id, ct);
+                }
+
                 return;
             }
             var dto = CallbackDto.FromString(callbackQuery.Data);
@@ -104,9 +116,60 @@ namespace Menu.TelegramBot
                     break;
 
                 case "addlist":
+                    {
+                        Console.WriteLine("=== case addlist ===");
+                        var chat = callbackQuery.Message?.Chat;
+                        if (chat is null)
+                        {
+                            break;
+                        }
+                        var addListContext = new ScenarioContext(ScenarioType.AddList)
+                        {
+                            UserId = callbackQuery.From.Id
+                        };
+                        await ProcessScenario(botClient, addListContext, update, ct);
+
+                        var currentContext = await _contextRepository.GetContext(callbackQuery.From.Id, ct);
+
+                        if (currentContext is not null)
+                        {
+                            //Сценарий идёт - показывает клавиатуру cancel
+                            await SendCancelKeyboardAsync(botClient, chat, ct);
+                        }
+                        else
+                        {
+                            //Сценарий завершился - возвращаем обычу клавиатуру
+                            await SendMainKeyboardAsync(botClient, chat, callbackQuery.From.Id, ct);
+                        }
+                        break;
+                    }
                 case "deletelist":
-                    // TODO: добавим вместе со сценариями добавления/удаления списка
-                    break;
+                    {
+                        var chat = callbackQuery.Message?.Chat;
+                        if (chat is null)
+                        {
+                            break;
+                        }
+                        var deleteListContext = new ScenarioContext(ScenarioType.DeleteList)
+                        {
+                            UserId = callbackQuery.From.Id
+                        };
+                        await ProcessScenario(botClient, deleteListContext, update, ct);
+
+                        var currentContext = await _contextRepository.GetContext(callbackQuery.From.Id, ct);
+
+                        if (currentContext is not null)
+                        {
+                            //Сценарий идёт - показывает клавиатуру cancel
+                            await SendCancelKeyboardAsync(botClient, chat, ct);
+                        }
+                        else
+                        {
+                            //Сценарий завершился - возвращаем обычу клавиатуру
+                            await SendMainKeyboardAsync(botClient, chat, callbackQuery.From.Id, ct);
+                        }
+                        break;
+                    }
             }
 
             //нажатие кнопки обработано, и перестаёт крутиться индикатор загрузки на кнопке.
@@ -205,7 +268,7 @@ namespace Menu.TelegramBot
                     var contextAfter = await _contextRepository.GetContext(userId, ct);
                     if (contextAfter is null)
                     {
-                        await SendMainKeyboardAsync(botClient, message, userId, ct);
+                        await SendMainKeyboardAsync(botClient, message.Chat, userId, ct);
                     }
 
                     return;
@@ -242,7 +305,7 @@ namespace Menu.TelegramBot
                 //получить инструкцию как пользоваться программой
                 case "/help":
 
-                    await ExecuteHelpCommand(botClient, update);
+                    await ExecuteHelpCommand(botClient, update, ct);
                     break;
                 //получить информацию о программе
                 case "/info":
@@ -302,7 +365,7 @@ namespace Menu.TelegramBot
         /// <summary>
         /// Отображение главной клавиатуры
         /// </summary>
-        private async Task SendMainKeyboardAsync(ITelegramBotClient botClient, Message message, long userId, CancellationToken ct)
+        private async Task SendMainKeyboardAsync(ITelegramBotClient botClient, Chat chat, long userId, CancellationToken ct)
         {
             var user = await _userService.GetUser(userId);
 
@@ -329,16 +392,12 @@ namespace Menu.TelegramBot
                     ResizeKeyboard = true
                 };
             }
-            await botClient.SendMessage(message.Chat,
-                "Выберете команду:",
-                replyMarkup: keyboard,
-                cancellationToken: ct
-                );
+            await botClient.SendMessage(chat, "Выберете команду:", replyMarkup: keyboard, cancellationToken: ct);
         }
         /// <summary>
         /// Отображение клавиатуры "Cancel" в ходе выполнения сценария
         /// </summary>
-        private async Task SendCancelKeyboardAsync(ITelegramBotClient botClient, Message message, CancellationToken ct)
+        private async Task SendCancelKeyboardAsync(ITelegramBotClient botClient, Chat chat, CancellationToken ct)
         {
             var keyboard = new ReplyKeyboardMarkup(new[]
             {
@@ -348,7 +407,7 @@ namespace Menu.TelegramBot
                 ResizeKeyboard = true
             };
 
-            await botClient.SendMessage(message.Chat,
+            await botClient.SendMessage(chat,
                 "Для отмены сценария нажмите /cancel",
                 replyMarkup: keyboard,
                 cancellationToken: ct);
@@ -379,23 +438,25 @@ namespace Menu.TelegramBot
         /// <summary>
         /// Выполнение команды Help
         /// </summary>
-        public async Task ExecuteHelpCommand(ITelegramBotClient botClient, Update update)
+        public async Task ExecuteHelpCommand(ITelegramBotClient botClient, Update update, CancellationToken ct)
         {
             var user = await _userService.GetUser(update.Message.From.Id);
             var name = user?.TelegramUserName ?? "Пользователь,";
 
-            await botClient.SendMessage(update.Message?.Chat, name + " Вот список команд:\n" +
-                              "/start: Авторизация, ввод имени пользователя.\n" +
-                              "/help: Отображает краткую справочную информацию о том, как пользоваться программой.\n" +
-                              "/info: Предоставляет информацию о версии программы и дате её создания.\n" +
-                              "/addtask: Запускает сценарий добавления задачи.\n" +
-                              "/show: Показать задачи в списоке у которых статус \"Актив\".\n" +
-                              "/removetask \"Id задачи\": Команда доступна после авторизации. Удалить задачу в списоке.\n" +
-                              "/completetask \"Id задачи\": Команда доступна после авторизации. Переводит задачу в статус \"Выполнено\".\n" +
-                              "/report: Команда доступна после авторизации. Показывает статистику по задачам.\n" +
-                              "/find \"Имя\": Команда доступна после авторизации. Показывает все задачи по предикату или имени.\n" +
-                              "/cancel: Отменяет текущий сценарий.\n" +
-                              "/exit: Выход из программы.\n");
+            await botClient.SendMessage(update.Message?.Chat,
+                $"{name}, вот список команд:\n\n" +
+                "/start — регистрация и авторизация пользователя.\n" +
+                "/help — показать список доступных команд.\n" +
+                "/info — информация о программе.\n" +
+                "/addtask — добавить задачу: ввести название, срок выполнения и выбрать список.\n" +
+                "/show — показать активные задачи по выбранному списку. Также позволяет добавить или удалить список.\n" +
+                "/removetask \"Id задачи\" — удалить задачу по её Id.\n" +
+                "/completetask \"Id задачи\" — отметить задачу как выполненную.\n" +
+                "/report — показать статистику по задачам.\n" +
+                "/find \"Имя\" — найти задачи по имени.\n" +
+                "/cancel — отменить текущий сценарий.\n" +
+                "/exit — завершить работу.\n",
+                cancellationToken: ct);
         }
         /// <summary>
         /// Выполнение команды Info
@@ -404,7 +465,7 @@ namespace Menu.TelegramBot
         {
             var user = await _userService.GetUser(update.Message.From.Id);
             var name = user?.TelegramUserName ?? "Пользователь,";
-            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.6.4; Дата создания: 10.10.2026г.\n");
+            await botClient.SendMessage(update.Message?.Chat, name + " Версия ПО: 1.6.5; Дата создания: 10.10.2026г.\n");
         }
         /// <summary>
         /// Выполнение команды Addtask
@@ -428,12 +489,12 @@ namespace Menu.TelegramBot
             if (currentContext is not null)
             {
                 //Сценарий идёт - показывает клавиатуру cancel
-                await SendCancelKeyboardAsync(botClient, message, ct);
+                await SendCancelKeyboardAsync(botClient, message.Chat, ct);
             }
             else
             {
                 //Сценарий завершился - возвращаем обычу клавиатуру
-                await SendMainKeyboardAsync(botClient, message, message.From.Id, ct);
+                await SendMainKeyboardAsync(botClient, message.Chat, message.From.Id, ct);
             }
         }
         /// <summary>
@@ -640,7 +701,7 @@ namespace Menu.TelegramBot
                 await _contextRepository.ResetContext(userId, ct);
                 await botClient.SendMessage(message.Chat, "Сценарий отменён.", cancellationToken: ct);
             }
-            await SendMainKeyboardAsync(botClient, message, userId, ct);
+            await SendMainKeyboardAsync(botClient, message.Chat, userId, ct);
         }
         public Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, HandleErrorSource source, CancellationToken cancellationToken)
         {
